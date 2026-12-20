@@ -422,7 +422,8 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
     const f=currentFeed();let extra='';
     if(f){
       const now=Date.now();
-      const forming=chartDisplayLast===Math.floor(now/1000/f.step)*f.step;
+      const bucket=Math.floor(now/1000/f.step)*f.step;
+      const forming=chartFeedKey===f.key&&chartDisplayLast===bucket;
       if(f.interval==='Hour4'&&h4SnapshotBars(f).length>=2){
         const history=h4SnapshotBars(f),last=Number(history.at(-1).t);
         const stale=now/1000-last-14400>14400;
@@ -430,12 +431,20 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
       }
       else if(f.interval==='Hour4'&&!f.historyLoaded)extra=f.loading?' · Завантажуємо історію H4':f.recoveryFailed?' · MEXC недоступний, повторимо':' · Очікуємо історію H4';
       else if(f.gap) extra=f.loading?' · Пропуск свічок: відновлюємо MEXC':f.recoveryFailed?' · Пропуск свічок: MEXC недоступний, повторимо':' · Пропуск свічок: очікуємо дані MEXC';
-      else if(f.lastWs&&now-f.lastWs<=30000&&ws?.readyState===1)extra=forming?' · WS: поточна свічка формується':' · WS: свічки';
-      else if(f.lastRest&&now-f.lastRest<=30000)extra=forming?' · REST: поточна свічка (знімок)':' · REST: свічки';
+      else if(f.lastWs&&now-f.lastWs<=30000&&ws?.readyState===1)extra=' · WS: свічки отримано'+(forming?' · поточна свічка формується':'');
+      else if(f.recoveryFailed&&!f.loading)extra=' · Свічки MEXC: прямий REST не дав даних';
+      else if(f.lastRest&&now-f.lastRest<=30000)extra=' · REST: свічки отримано'+(forming?' · поточна свічка формується':'');
+      else if(f.loading)extra=' · Свічки MEXC: завантажуємо';
+      else if(ws?.readyState===1&&klineSubscription?.key===f.key)extra=' · WS: підписку надіслано, чекаємо свічок';
+      else if(ws?.readyState===0)extra=' · WS: підключаємось, чекаємо свічок';
+      else if(ws?.readyState===2||ws?.readyState===3)extra=' · WS: з’єднання закрито, чекаємо повтору';
       else extra=' · Живі свічки: очікуємо MEXC';
+      if(f.interval!=='Hour4'&&chartFeedKey===f.key&&Number.isSafeInteger(chartDisplayLast)&&chartDisplayLast>0&&chartDisplayLast<bucket-f.step)extra+=' · остання свічка на графіку застаріла';
     }
     const text=chartNoteBase+chartQuoteText+extra;if(note.textContent!==text)note.textContent=text;
   }
+  // Diagnostics must not affect transport startup or retries.
+  function refreshChartStatus() { try{refreshChartNote();}catch(_){} }
   function refreshLiveChart(feed,bar=null) {
     if(feed!==currentFeed())return;
     if(!candleSeries||chartFeedKey!==feed.key){
@@ -483,6 +492,7 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
     if(!live)feed.lastRequest=now;feed.loading=true;liveRestLoading=true;liveRestNext=Math.max(liveRestNext,now+LIVE_KLINE_INTERVAL_MS);
     const controller=new AbortController();feed.controller=controller;const timer=setTimeout(()=>controller.abort(),live?5000:9000);
     let retryAfter='';
+    refreshChartStatus();
     try{
       const end=Math.floor(now/1000);
       const item=latestData?.instruments?.find(x=>x.symbol===feed.symbol);
@@ -538,6 +548,7 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
     if(ws?.readyState===1&&!klineSubscription){
       ws.send(JSON.stringify({method:'sub.kline',param:{symbol:klineFeed.symbol,interval:klineFeed.interval},gzip:false}));
       klineSubscription={key,symbol:klineFeed.symbol};
+      refreshChartStatus();
       if(force)recoverKlines(klineFeed,force);
     }
     const item=latestData?.instruments?.find(x=>x.symbol===selectedSymbol);
@@ -1083,7 +1094,7 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
       const pending = newestEventGeneration>committedGeneration(data);
       const statusLabel = pending ? '⚠ ПОВНИЙ ЗРІЗ ЩЕ НЕ ОНОВИВСЯ' : denied ? '⚠ MEXC: ВІДМОВА API' : health.status === 'FAILED_DATA' ? '⚠ MEXC: НЕМАЄ ДАНИХ' : stale ? '⚠ ЗАСТАРІЛИЙ АНАЛІЗ' : health.status === 'DEGRADED' ? '⚠ ЧАСТКОВІ ДАНІ' : 'Аналіз';
       const perf = health.timings && Number.isFinite(health.timings.scan_s) ? ` · аналіз ${health.timings.scan_s.toFixed(1)} с` : '';
-      updEl.textContent = `${statusLabel}: ${data.updated_kyiv || '—'} Київ · ${ageTag} · цикл ${interval/60} хв${perf}${health.errors ? ' · помилок '+health.errors : ''}${Number.isInteger(health.fresh_quotes) ? ' · REST '+health.fresh_quotes+'/'+(health.expected_assets||health.assets||9) : ''}${scannerFetchError ? ' · помилка завантаження' : ''}${attempt}${sourceTag}${liveTag}`;
+      updEl.textContent = `${statusLabel}: ${data.updated_kyiv || '—'} Київ · ${ageTag} · цикл ${interval/60} хв${perf}${health.errors ? ' · помилок '+health.errors : ''}${Number.isInteger(health.fresh_quotes) ? ' · REST сканера '+health.fresh_quotes+'/'+(health.expected_assets||health.assets||9) : ''}${scannerFetchError ? ' · помилка завантаження' : ''}${attempt}${sourceTag}${liveTag}`;
       updEl.classList.toggle('ms-dn',stale||pending);
       const delivery=deliveryMetrics?.revision===snapshotClock(data)?deliveryMetrics:null;
       const storage=data.system_storage?.archive_health;
@@ -1177,6 +1188,7 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
         setTimeout(connectMexcWebSocket, 5000);
       };
       ws.onerror = () => {try {socket.close();} catch (_) {}};
+      refreshChartStatus();
     } catch (_) {setTimeout(connectMexcWebSocket,5000);}
   }
 
