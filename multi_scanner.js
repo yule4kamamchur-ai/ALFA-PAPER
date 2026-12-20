@@ -1,4 +1,5 @@
-import { readPageData } from "./pages-reader.js?v=20261220-3";
+import { readPageData } from "./pages-reader.js?v=20261220-4";
+import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from "./live-kline-policy.js?v=20261220-4";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
   'use strict';
@@ -388,6 +389,7 @@ import { readPageData } from "./pages-reader.js?v=20261220-3";
   }
   let klineFeed = null, klineSubscription = null, chartFeedKey = '', chartDisplayLast = 0;
   let chartNoteBase = '', chartQuoteText = '', wsLastMessage = 0;
+  let liveRestNext=0,liveRestFailures=0,liveRestLoading=false;
   let chartMarkers = null, chartScaleLevels = [], chartTick = null;
   let deliveryMetrics=null, eventSeen=null;
   function autoscaleTradeLevels(original){
@@ -424,7 +426,7 @@ import { readPageData } from "./pages-reader.js?v=20261220-3";
       if(f.interval==='Hour4'&&h4SnapshotBars(f).length>=2){
         const history=h4SnapshotBars(f),last=Number(history.at(-1).t);
         const stale=now/1000-last-14400>14400;
-        extra=' · Історія H4: з бота ('+history.length+' св.)'+(stale?' · останні доступні дані':'')+(f.lastWs&&now-f.lastWs<=30000&&ws?.readyState===1?' · WS: свічки':' · очікуємо живі свічки');
+        extra=' · Історія H4: з бота ('+history.length+' св.)'+(stale?' · останні доступні дані':'')+(f.lastWs&&now-f.lastWs<=30000&&ws?.readyState===1?' · WS: свічки':f.lastRest&&now-f.lastRest<=30000?' · REST: свічки':' · очікуємо живі свічки');
       }
       else if(f.interval==='Hour4'&&!f.historyLoaded)extra=f.loading?' · Завантажуємо історію H4':f.recoveryFailed?' · MEXC недоступний, повторимо':' · Очікуємо історію H4';
       else if(f.gap) extra=f.loading?' · Пропуск свічок: відновлюємо MEXC':f.recoveryFailed?' · Пропуск свічок: MEXC недоступний, повторимо':' · Пропуск свічок: очікуємо дані MEXC';
@@ -467,14 +469,20 @@ import { readPageData } from "./pages-reader.js?v=20261220-3";
     if(feed.bars.size>240){const times=[...feed.bars.keys()].sort((a,b)=>a-b);for(const t of times.slice(0,-240))feed.bars.delete(t);}
     return true;
   }
-  async function recoverKlines(feed=currentFeed(),force=false){
-    if(!feed||feed!==currentFeed()||typeof fetch!=='function'||feed.loading)return;
+  async function pollLiveKline(){
+    const feed=currentFeed(),now=Date.now();
+    if(!feed||!shouldPollLiveKline({now,visible:!document.hidden,loading:feed.loading||liveRestLoading,lastWs:feed.lastWs,wsOpen:ws?.readyState===1,nextAt:liveRestNext}))return;
+    await recoverKlines(feed,false,true);
+  }
+  async function recoverKlines(feed=currentFeed(),force=false,live=false){
+    if(!feed||feed!==currentFeed()||typeof fetch!=='function'||feed.loading||liveRestLoading||Date.now()<liveRestNext)return;
     // The scanner already publishes closed H4 history. Never request it again
     // from the browser, even for scheduled market gaps (e.g. oil weekends).
-    if(feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2){feed.historyLoaded=true;return;}
-    const now=Date.now();if(!force&&now-feed.lastRequest<(feed.interval==='Hour4'?H4_RETRY_MS:15000))return;
-    feed.lastRequest=now;feed.loading=true;
-    const controller=new AbortController();feed.controller=controller;const timer=setTimeout(()=>controller.abort(),9000);
+    if(!live&&feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2){feed.historyLoaded=true;return;}
+    const now=Date.now();if(!live&&!force&&now-feed.lastRequest<(feed.interval==='Hour4'?H4_RETRY_MS:15000))return;
+    if(!live)feed.lastRequest=now;feed.loading=true;liveRestLoading=true;liveRestNext=Math.max(liveRestNext,now+LIVE_KLINE_INTERVAL_MS);
+    const controller=new AbortController();feed.controller=controller;const timer=setTimeout(()=>controller.abort(),live?5000:9000);
+    let retryAfter='';
     try{
       const end=Math.floor(now/1000);
       const item=latestData?.instruments?.find(x=>x.symbol===feed.symbol);
@@ -487,13 +495,13 @@ import { readPageData } from "./pages-reader.js?v=20261220-3";
       if(initialH4)from=end-feed.step*H4_BACKFILL_BARS;
       else if(h4&&gapAt<0)from=combined.at(-1)?.time||end-feed.step*H4_BACKFILL_BARS;
       if(!from)from=end-feed.step*100;
-      const start=Math.max(end-feed.step*240,Math.min(from,end-feed.step*3));
+      const start=live?end-feed.step*3:Math.max(end-feed.step*240,Math.min(from,end-feed.step*3));
       const url=`https://api.mexc.com/api/v1/contract/kline/${encodeURIComponent(feed.symbol)}?interval=${feed.interval}&start=${start}&end=${end}`;
       const resp=await fetch(url,{cache:'no-store',credentials:'omit',signal:controller.signal});
-      if(!resp.ok)throw new Error('HTTP '+resp.status);
+      if(!resp.ok){retryAfter=resp.headers.get('Retry-After')||'';throw new Error('HTTP '+resp.status);}
       const payload=await resp.json(),d=payload?.data;
       if(payload.success===false||!Array.isArray(d?.time))throw new Error('Invalid MEXC candles');
-      if(feed!==currentFeed()||(feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2))return;
+      if(feed!==currentFeed()||(!live&&feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2))return;
       let valid=0;
       for(let i=0;i<d.time.length;i++){
         let t=Number(d.time[i]);if(t>=10000000000)t/=1000;
@@ -505,15 +513,15 @@ import { readPageData } from "./pages-reader.js?v=20261220-3";
         storeLiveBar(feed,bar,'REST',now);
       }
       if(!valid)throw new Error('No valid candles');
-      feed.lastRest=Date.now();feed.recoveryFailed=false;
-      if(h4){
+      feed.lastRest=Date.now();feed.recoveryFailed=false;liveRestFailures=0;
+      if(h4&&!live){
         feed.historyLoaded=[...feed.bars.values()].filter(x=>x.bar.time+feed.step<=now/1000).length>1;
         // Refresh level/entry markers after backfill; fit only after the first history response.
         if(item){const hadChart=chartFeedKey===feed.key;renderLevelsChart(latestData?.instruments?.find(x=>x.symbol===feed.symbol)||item);if(initialH4&&hadChart)chart?.timeScale().fitContent();}
         else refreshLiveChart(feed);
       }else refreshLiveChart(feed);
-    }catch(_){feed.recoveryFailed=true;/* scanner history remains visible; no synthetic data */}
-    finally{clearTimeout(timer);feed.loading=false;feed.controller=null;if(feed===currentFeed())refreshChartNote();}
+    }catch(_){if(!controller.signal.aborted||feed===currentFeed()){feed.recoveryFailed=true;liveRestFailures++;liveRestNext=Date.now()+liveKlineRetryMs(liveRestFailures,retryAfter);}}
+    finally{clearTimeout(timer);feed.loading=false;liveRestLoading=false;feed.controller=null;if(feed===currentFeed())refreshChartNote();}
   }
   function syncKlineSubscription(force=false){
     const wanted=(SYMBOLS.includes(selectedSymbol)||(latestData?.instruments||[]).some(r=>r.symbol===selectedSymbol&&r.status==='IN_TRADE'))&&KLINE_TF[selectedTf];
@@ -534,7 +542,7 @@ import { readPageData } from "./pages-reader.js?v=20261220-3";
     }
     const item=latestData?.instruments?.find(x=>x.symbol===selectedSymbol);
     if(selectedTf==='4h'){
-      if(h4SnapshotBars(klineFeed).length>=2){klineFeed.historyLoaded=true;klineFeed.controller?.abort();}
+      if(h4SnapshotBars(klineFeed).length>=2){klineFeed.historyLoaded=true;}
       else if(!klineFeed.historyLoaded)recoverKlines(klineFeed);
       return;
     }
@@ -2374,6 +2382,7 @@ import { readPageData } from "./pages-reader.js?v=20261220-3";
     loadScannerState();
     connectMexcWebSocket();
     setInterval(pollTradeEvents, 3000);
+    setInterval(pollLiveKline,LIVE_KLINE_INTERVAL_MS);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollTradeEvents();syncKlineSubscription();recoverKlines();}});
     setInterval(()=>{const f=currentFeed();if(f&&((f.interval==='Hour4'&&!f.historyLoaded)||f.gap||!f.lastWs||Date.now()-f.lastWs>30000))recoverKlines(f);refreshChartNote();},15000);
     setInterval(refreshDecisionStatus, 5000);
