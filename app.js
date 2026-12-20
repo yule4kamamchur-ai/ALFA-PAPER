@@ -1,4 +1,4 @@
-import { readPageData } from "./pages-reader.js";
+import { readPageData } from "./pages-reader.js?v=20261220-2";
 "use strict";
 (() => {
   const $=id=>document.getElementById(id);

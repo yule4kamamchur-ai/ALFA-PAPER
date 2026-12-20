@@ -1,4 +1,4 @@
-import { readPageData } from "./pages-reader.js";
+import { readPageData } from "./pages-reader.js?v=20261220-2";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
   'use strict';
@@ -1079,7 +1079,7 @@ import { readPageData } from "./pages-reader.js";
       updEl.classList.toggle('ms-dn',stale||pending);
       const delivery=deliveryMetrics?.revision===snapshotClock(data)?deliveryMetrics:null;
       const storage=data.system_storage?.archive_health;
-      updEl.title = [delivery?`Завантаження стану: ${(delivery.downloadMs/1000).toFixed(2)} с; від готовності стану: ${delivery.readyAgeMs===null?'—':(delivery.readyAgeMs/1000).toFixed(2)+' с'}; від індексу подій: ${delivery.indexToStateMs===null?'—':(delivery.indexToStateMs/1000).toFixed(2)+' с'}; від відповіді Telegram API: ${delivery.telegramDeltaMs===null?'—':(delivery.telegramDeltaMs/1000).toFixed(2)+' с'} (за годинником пристрою)`:'',storage?.status==='INCOMPLETE'?`Архів історії неповний: ${storage.missing.length} відсутніх, ${storage.invalid.length} некоректних пакетів`:'',(data.errors || []).join('\n'),health.last_error, health.api_base ? `REST: ${health.api_base}` : '', health.fanout_skipped ? 'Запити зупинені після двох відмов API' : '', health.run_id ? `GitHub run: ${health.run_id}` : '', health.recovered?.length ? `Відновлено: ${health.recovered.join(', ')}` : '', health.derived?.length ? `Агреговано: ${health.derived.join(', ')}` : '',fetchDetails].filter(Boolean).join('\n');
+      updEl.title = [delivery?.readSource?`Канал ALFA: ${delivery.readSource}`:'',delivery?`Завантаження стану: ${(delivery.downloadMs/1000).toFixed(2)} с; від готовності стану: ${delivery.readyAgeMs===null?'—':(delivery.readyAgeMs/1000).toFixed(2)+' с'}; від індексу подій: ${delivery.indexToStateMs===null?'—':(delivery.indexToStateMs/1000).toFixed(2)+' с'}; від відповіді Telegram API: ${delivery.telegramDeltaMs===null?'—':(delivery.telegramDeltaMs/1000).toFixed(2)+' с'} (за годинником пристрою)`:'',storage?.status==='INCOMPLETE'?`Архів історії неповний: ${storage.missing.length} відсутніх, ${storage.invalid.length} некоректних пакетів`:'',(data.errors || []).join('\n'),health.last_error, health.api_base ? `REST: ${health.api_base}` : '', health.fanout_skipped ? 'Запити зупинені після двох відмов API' : '', health.run_id ? `GitHub run: ${health.run_id}` : '', health.recovered?.length ? `Відновлено: ${health.recovered.join(', ')}` : '', health.derived?.length ? `Агреговано: ${health.derived.join(', ')}` : '',fetchDetails].filter(Boolean).join('\n');
 
     }
   }
@@ -2263,10 +2263,11 @@ import { readPageData } from "./pages-reader.js";
         // Same generation is healthy only after the same validation as a new one.
         if(verdict==='new'){
           const receivedAt=Date.now(),ready=Number(data.dashboard_delivery?.state_ready_ts||0);
-          const metrics={revision:snapshotClock(data),downloadMs:Math.max(0,receivedAt-requestedAt),readyAgeMs:ready>0&&receivedAt>=ready?receivedAt-ready:null,telegramDeltaMs:Number(data.dashboard_delivery?.telegram_api_done_ts)>0?receivedAt-Number(data.dashboard_delivery.telegram_api_done_ts):null,indexToStateMs:eventSeen?.revision===snapshotClock(data)?Math.max(0,receivedAt-eventSeen.at):null};
+          const metrics={readSource:response.headers.get('X-Alfa-Read-Source'),revision:snapshotClock(data),downloadMs:Math.max(0,receivedAt-requestedAt),readyAgeMs:ready>0&&receivedAt>=ready?receivedAt-ready:null,telegramDeltaMs:Number(data.dashboard_delivery?.telegram_api_done_ts)>0?receivedAt-Number(data.dashboard_delivery.telegram_api_done_ts):null,indexToStateMs:eventSeen?.revision===snapshotClock(data)?Math.max(0,receivedAt-eventSeen.at):null};
           displayFullGeneration(data,label,metrics);didRender=true;
         }
         success++;
+        const readDetail=response.headers.get('X-Alfa-Read-Reason');if(readDetail)failures.push(label+': '+readDetail);
         if(verdict==='new'){
           try{checkSlotAlerts(latestData);}
           catch{alertFault=true;failures.push(label+': не вдалося оновити журнал сповіщень');}

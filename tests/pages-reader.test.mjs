@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createPagesReader } from "../pages-reader.js";
+import { createPagesReader, ALFA_CONTENTS_API, ALFA_RAW_ALTERNATE } from "../pages-reader.js";
 import { ALFA_PUBLIC_SOURCE } from "../worker/handler.js";
 const now=Date.now();
 const filled={symbol:"LINK_USDT",side:-1,phase:"OPEN",opened_ts:now-30_000,entry:7.837,stop:7.938,tp:7.619,
@@ -33,10 +33,51 @@ test("GitHub Pages reader preserves and sanitizes the live schema; uses only pub
   const events=await (await read("./multi_scanner_events.json")).json();assert.equal(events.revision,data.updated_ts);
   assert.equal((await read("https://evil.invalid/multi_scanner_state.json")).status,405);
   assert.equal((await read("./multi_scanner_state.json",{method:"POST"})).status,405);
-  assert.equal(calls,2);
+  assert.equal(calls,1); // full state and event index share a single verified generation
 });
 test("GitHub Pages reader does not display BZU or unhealthy state as ALFA",async()=>{
  const read=createPagesReader(async()=>new Response(JSON.stringify({...state,alfa_runtime:{...state.alfa_runtime,project:"BZU"}}),{headers:{"Content-Type":"text/plain"}}));
  const res=await read("./multi_scanner_state.json");assert.equal(res.status,503);
  assert.deepEqual(await res.json(),{error:"no_verified_alfa_snapshot"});
+});
+
+function snapshotAt(ts) {
+  const d=structuredClone(state);d.updated_ts=d.last_attempt_ts=d.main_summary.asof_ts=ts;
+  d.main_summary.started_ts=ts-86_400_000;d.instruments[0].quote_ts=ts-1000;
+  d.cm_slot.active_positions[0].opened_ts=ts-30_000;d.cm_slot.active.opened_ts=ts-30_000;
+  return d;
+}
+const asJSON=(s,headers={})=>new Response(JSON.stringify(s),{headers:{'Content-Type':'application/json',...headers}});
+test('Old branch cache cannot override newer API or alternate generation; API attempts are throttled and full/event share',async()=>{
+  let clock=now,calls=[];const read=createPagesReader(async(url,opts)=>{
+    const base=url.split('?')[0];calls.push(base);
+    assert.equal(opts.credentials,'omit');assert.equal(opts.method,'GET');
+    assert.equal(opts.redirect,'error');assert.equal(opts.headers.has('Authorization'),false);
+    if(base===ALFA_CONTENTS_API){assert.equal(new URL(url).searchParams.get('ref'),'alfa-runtime');assert.equal(opts.headers.get('Accept'),'application/vnd.github.raw+json');return asJSON(snapshotAt(now-5000));}
+    if(base===ALFA_RAW_ALTERNATE)return asJSON(snapshotAt(now-125000));
+    assert.equal(base,ALFA_PUBLIC_SOURCE);return asJSON(snapshotAt(now-240000));
+  },()=>clock);
+  const f=await read('./multi_scanner_state.json');assert.equal(f.headers.get('X-Alfa-Read-Source'),'github_contents_api');assert.equal((await f.json()).updated_ts,now-5000);
+  const e=await (await read('./multi_scanner_events.json')).json();assert.equal(e.revision,now-5000);assert.equal(calls.length,3);
+  const core=await (await read('./public_state.json')).json();assert.equal(Date.parse(core.state_at),now-5000);assert.equal(calls.length,3);
+  clock=now+15000;const old=await read('./multi_scanner_state.json');assert.equal((await old.json()).updated_ts,now-5000);assert.equal(calls.filter(x=>x===ALFA_CONTENTS_API).length,1);
+});
+test('Rate limits are respected: Retry-After prevents new API attempts; Raw fallback remains usable',async()=>{
+  let clock=now,apiCalls=0;const read=createPagesReader(async(url)=>{
+    const base=url.split('?')[0];
+    if(base===ALFA_CONTENTS_API){apiCalls++;return new Response('',{status:429,headers:{'Retry-After':'240','x-ratelimit-remaining':'0','x-ratelimit-reset':String(Math.floor((now+240000)/1000))}});}
+    if(base===ALFA_RAW_ALTERNATE)return asJSON(snapshotAt(clock-115000));
+    return asJSON(snapshotAt(clock-300000));
+  },()=>clock);
+  const first=await read('./multi_scanner_state.json');assert.equal(first.headers.get('X-Alfa-Read-Source'),'raw_alternate');assert.equal(apiCalls,1);
+  clock=now+120000;assert.equal((await (await read('./multi_scanner_state.json')).json()).updated_ts,clock-115000);assert.equal(apiCalls,1);
+  clock=now+250000;await read('./multi_scanner_state.json');assert.equal(apiCalls,2);
+});
+test('A healthy primary needs no API; errors never fabricate a newer state or expose raw error fragments',async()=>{
+  let clock=now,failed=false;const seen=[];const read=createPagesReader(async url=>{
+    seen.push(url.split('?')[0]);if(failed)return new Response('broken Ж secret-marker',{headers:{'Content-Type':'application/json'}});
+    return asJSON(snapshotAt(now-1000));
+  },()=>clock);
+  const first=await read('./multi_scanner_state.json');assert.equal(first.headers.get('X-Alfa-Read-Source'),'raw_primary');assert.deepEqual(seen,[ALFA_PUBLIC_SOURCE]);
+  clock=now+150000;failed=true;const next=await read('./multi_scanner_state.json');assert.equal((await next.json()).updated_ts,now-1000);assert.doesNotMatch(next.headers.get('X-Alfa-Read-Reason'),/secret-marker/);
 });
