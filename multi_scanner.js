@@ -1,5 +1,6 @@
-import { readPageData } from "./pages-reader.js?v=20261220-4";
+import { readPageData } from "./pages-reader.js?v=20261220-6";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from "./live-kline-policy.js?v=20261220-4";
+import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
   'use strict';
@@ -8,7 +9,6 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
   let snapshotSource = '';
   let fetchDetails = '';
   const snapshotClock = d => Math.max(Number(d?.updated_ts || 0), Number(d?.last_attempt_ts || 0));
-  const MEXC_WS_URL = 'wss://contract.mexc.com/edge';
   const SYMBOLS = ['SOL_USDT', 'LINK_USDT', 'LTC_USDT', 'APT_USDT', 'ORDI_USDT', 'SUI_USDT', 'NEAR_USDT', 'BTC_USDT'];
   let latestData = null;
   let scannerFetchError = false;
@@ -512,18 +512,18 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
       const payload=await resp.json(),d=payload?.data;
       if(payload.success===false||!Array.isArray(d?.time))throw new Error('Invalid MEXC candles');
       if(feed!==currentFeed()||(!live&&feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2))return;
-      let valid=0;
+      let valid=0,current=0;
       for(let i=0;i<d.time.length;i++){
         let t=Number(d.time[i]);if(t>=10000000000)t/=1000;
         const bar=validMarketBar(t,d.open?.[i],d.high?.[i],d.low?.[i],d.close?.[i],feed.step,now);
-        if(!bar)continue;valid++;
+        if(!bar)continue;valid++;if(isCurrentCandle(bar.time,feed.step,Date.now()))current++;
         const old=feed.bars.get(bar.time);
         // Do not overwrite a WS update delivered while REST was in flight.
         if(old&&(old.received>=now||(old.source==='WS'&&bar.time===Math.floor(now/1000/feed.step)*feed.step&&now-old.received<30000)))continue;
         storeLiveBar(feed,bar,'REST',now);
       }
-      if(!valid)throw new Error('No valid candles');
-      feed.lastRest=Date.now();feed.recoveryFailed=false;liveRestFailures=0;
+      if(!valid||(live&&!current))throw new Error('No current valid candles');
+      if(current)feed.lastRest=Date.now();feed.recoveryFailed=false;liveRestFailures=0;
       if(h4&&!live){
         feed.historyLoaded=[...feed.bars.values()].filter(x=>x.bar.time+feed.step<=now/1000).length>1;
         // Refresh level/entry markers after backfill; fit only after the first history response.
@@ -570,9 +570,10 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
     if(bar.time<=end)return false;
     const old=feed.bars.get(bar.time),rawTs=Number(msg.ts||0);
     const ts=rawTs>0?(rawTs<10000000000?rawTs*1000:rawTs):0;
-    if(old?.serverTs&&ts&&ts<old.serverTs)return false;
+    if(ts&&!validServerStamp(ts)||old?.serverTs&&ts&&ts<old.serverTs)return false;
+    // Accept gap repair, but only an actual current bar refreshes the live status.
     storeLiveBar(feed,bar,'WS');if(ts)feed.bars.get(bar.time).serverTs=ts;
-    feed.lastWs=Date.now();refreshLiveChart(feed,bar);
+    if(isCurrentCandle(bar.time,feed.step))feed.lastWs=Date.now();refreshLiveChart(feed,bar);
     if(feed.gap)recoverKlines(feed);
     return true;
   }
@@ -925,8 +926,14 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
       NEUTRAL: ['Нейтральний', 'ms-alpha-neutral'],
     };
     const [txt, cls] = map[label] || ['Нейтральний', 'ms-alpha-neutral'];
+    const rankOnly=(label==='LEADER'||label==='LAGGARD')&&ra.absolute_label&&ra.absolute_label!==label;
+    const direction=Number(item.side), active=['OPEN','PENDING_LIMIT'].includes(item.phase)||item.status==='READY';
+    const counter=active&&((label==='LEADER'&&direction===-1)||(label==='LAGGARD'&&direction===1));
     const fmtPct = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${v.toFixed(2)}%` : '—');
     const tipParts = [
+      `Ранг серед альтів: ${Number.isSafeInteger(ra.cross_rank)?ra.cross_rank:'—'}`,
+      `Власна відносна сила: ${map[ra.absolute_label]?.[0]||'—'}`,
+      ...(counter?['Напрямок позиції проти рангу; це спостереження, не торговий сигнал']:[]),
       `1h: ${fmtPct(ra.alpha_1h_pct)}`,
       `4h: ${fmtPct(ra.alpha_4h_pct)}`,
       `24h: ${fmtPct(ra.alpha_24h_pct)}`,
@@ -934,7 +941,7 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
       `corr: ${typeof ra.corr_btc === 'number' ? ra.corr_btc.toFixed(2) : '—'}`,
       `β: ${typeof ra.beta === 'number' ? ra.beta.toFixed(2) : '—'}`,
     ];
-    return `<span class="ms-alpha-badge ${cls}" title="${escapeHtml(tipParts.join(' · '))}">${txt}</span>`;
+    return `<span class="ms-alpha-badge ${cls}" title="${escapeHtml(tipParts.join(' · '))}">${txt}${rankOnly?' (ранг)':''}${counter?(direction===-1?' · ⚠ SHORT':' · ⚠ LONG'):''}</span>`;
   }
 
   function renderTable(data, updateChart) {
@@ -1145,7 +1152,7 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
     if (typeof window.WebSocket === 'undefined') return;
     try {
       if(ws&&(ws.readyState===0||ws.readyState===1))return;
-      const socket=new WebSocket(MEXC_WS_URL);ws=socket;
+      const socket=new WebSocket(MEXC_PROTOBUF_WS);socket.binaryType='arraybuffer';ws=socket;
       ws.onopen = () => {
         if(ws!==socket)return;
         wsLastMessage=Date.now();
@@ -1164,11 +1171,12 @@ import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from ".
       ws.onmessage = (ev) => {
         try {
           if(ws!==socket)return;
-          const msg = JSON.parse(ev.data);wsLastMessage=Date.now();
+          const msg=decodeMexcFrame(ev.data);if(!msg)return;wsLastMessage=Date.now();
           if(msg.channel==='push.kline'){receiveKline(msg);return;}
           if (msg.channel === 'push.ticker' && msg.data && SYMBOLS.includes(msg.symbol)) {
-            const stamp=Number(msg.ts);
-            if(!Number.isSafeInteger(stamp)||stamp>Date.now()+5000||Date.now()-stamp>30000||stamp<=(livePriceTs[msg.symbol]||0))return;
+            const rawStamp=Number(msg.data.timestamp||msg.ts);
+            const stamp=rawStamp>0&&rawStamp<10000000000?rawStamp*1000:rawStamp;
+            if(!validServerStamp(stamp)||!validServerStamp(Number(msg.ts)||stamp)||stamp<=(livePriceTs[msg.symbol]||0))return;
             const p = posNum(msg.data.lastPrice);
             if (p !== null) {
               livePrices[msg.symbol] = p;

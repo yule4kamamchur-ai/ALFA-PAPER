@@ -10,3 +10,18 @@ In repository Settings → Pages, choose Deploy from a branch → `main` → `/ 
 
 ## QA
 `node --test tests/*.test.mjs` (Node 22+). Maintain these tests and run on each dashboard change. The source of truth for bot state is ALFA, not this website. This website must not write to ALFA or touch BZU.
+
+
+### Futures market stream
+The static page uses the MEXC Futures public Protobuf WSS URL and sends JSON
+subscriptions. Its bounded dependency-free decoder supports documented
+`ContractWrapper` market fields `wsKline=2101` and `tickerDetail=2017`.
+JSON control frames remain supported. A received historical candle does not
+prove freshness of the current candle; the two-second REST fallback respects
+visibility, in-flight requests, Retry-After and failure backoff.
+See [MEXC integration](https://www.mexc.com/api-docs/futures/websocket-api/protocol-buffers-integration)
+and [public schema](https://github.com/mexcdevelop/websocket-future-proto).
+Offline wire tests do not prove a successful WebSocket handshake, regional
+access, uninterrupted updates or a guaranteed two-second market push.
+The strength badge distinguishes rank-only leaders/laggards and marks
+positions pointing against the ranking. This is information, not an order.

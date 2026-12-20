@@ -63,7 +63,7 @@ const alfaAtlasProjection = (() => {
     const id=tradeKey(a);if(id)a.trade_id=id;
     return a;
   }
-  const alpha=x=>({...ks(x,"label"),...ns(x,"alpha_30m_pct alpha_1h_pct alpha_4h_pct alpha_24h_pct pullback_resilience_pct corr_btc beta"),...bs(x,"available")});
+  const alpha=x=>({...ks(x,"label absolute_label"),...ns(x,"cross_rank alpha_30m_pct alpha_1h_pct alpha_4h_pct alpha_24h_pct pullback_resilience_pct corr_btc beta"),...bs(x,"available")});
   const pressure=x=>({...ks(x,"status pressure_cause"),...ss(x,"label_ua"),...ns(x,"level pressure_side ret_15m ret_1h ret_4h z_15m z_1h z_4h vwap_dist_pct breadth"),...bs(x,"enabled hard_veto_released allow_counter_market allow_counter_limit")});
   function bars(rows,step,cap,asof){
     const data=new Map(), invalid=new Set();

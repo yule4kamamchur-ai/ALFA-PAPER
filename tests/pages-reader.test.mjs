@@ -13,7 +13,7 @@ const state={
     equity_usdt:98.8,trades:0,wins:0,realised_usdt:0},
   manual_control:{mode:"DISABLED",secret:"must_not_expose"},
   instruments:[{symbol:"LINK_USDT",label:"Chainlink",phase:"OPEN",status:"IN_TRADE",side:-1,price:7.855,quote_valid:true,
-    quote_ts:now-1000,tick:.001,entry:7.837,stop:7.938,tp:7.619,mexc_url:"javascript:alert(1)"}],
+    quote_ts:now-1000,tick:.001,entry:7.837,stop:7.938,tp:7.619,relative_alpha:{available:true,label:"LEADER",absolute_label:"NEUTRAL",cross_rank:2,corr_btc:.55,beta:.8,secret:"must_not_expose"},mexc_url:"javascript:alert(1)"}],
   cm_slot:{active_positions:[filled],active:filled},
   closed_history:[],raw_memory:"must_not_expose",
 };
@@ -29,6 +29,7 @@ test("GitHub Pages reader preserves and sanitizes the live schema; uses only pub
   const res=await read("./multi_scanner_state.json?t=123");assert.equal(res.status,200);
   const body=await res.text();const data=JSON.parse(body);assert.equal(data.updated_ts,state.updated_ts);
   assert.equal(data.cm_slot.active_positions[0].stop,7.938);
+  assert.deepEqual(data.instruments[0].relative_alpha,{label:"LEADER",absolute_label:"NEUTRAL",cross_rank:2,corr_btc:.55,beta:.8,available:true});
   assert.doesNotMatch(body,/must_not_expose|private_sid|raw_memory/);
   const events=await (await read("./multi_scanner_events.json")).json();assert.equal(events.revision,data.updated_ts);
   assert.equal((await read("https://evil.invalid/multi_scanner_state.json")).status,405);
