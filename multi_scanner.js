@@ -1,4 +1,4 @@
-import { readPageData } from "./pages-reader.js?v=20261220-2";
+import { readPageData } from "./pages-reader.js?v=20261220-3";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
   'use strict';
@@ -2373,7 +2373,7 @@ import { readPageData } from "./pages-reader.js?v=20261220-2";
 
     loadScannerState();
     connectMexcWebSocket();
-    setInterval(pollTradeEvents, 15000);
+    setInterval(pollTradeEvents, 3000);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollTradeEvents();syncKlineSubscription();recoverKlines();}});
     setInterval(()=>{const f=currentFeed();if(f&&((f.interval==='Hour4'&&!f.historyLoaded)||f.gap||!f.lastWs||Date.now()-f.lastWs>30000))recoverKlines(f);refreshChartNote();},15000);
     setInterval(refreshDecisionStatus, 5000);
