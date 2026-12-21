@@ -441,7 +441,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       else extra=' · Живі свічки: очікуємо MEXC';
       if(f.interval!=='Hour4'&&chartFeedKey===f.key&&Number.isSafeInteger(chartDisplayLast)&&chartDisplayLast>0&&chartDisplayLast<bucket-f.step)extra+=' · остання свічка на графіку застаріла';
     }
-    const text=chartNoteBase+chartQuoteText+extra;if(note.textContent!==text)note.textContent=text;
+    const quoteNote=typeof chartQuoteText==='function'?chartQuoteText():'';
+    const text=chartNoteBase+quoteNote+extra;if(note.textContent!==text)note.textContent=text;
   }
   // Diagnostics must not affect transport startup or retries.
   function refreshChartStatus() { try{refreshChartNote();}catch(_){} }
@@ -724,11 +725,17 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       if(chartMarkers?.setMarkers)chartMarkers.setMarkers(markers);
       else {chartMarkers?.detach?.();chartMarkers=markers.length?window.LightweightCharts.createSeriesMarkers(candleSeries,markers):null;}
     }
-    const wsTs = Number(livePriceTs[item.symbol] || 0);
-    const restTs = Number(item.quote_ts || 0);
-    const fresh = ts => ts > 0 && Date.now() - ts >= 0 && Date.now() - ts <= 60000;
-    if (fresh(wsTs) && posNum(livePrices[item.symbol]) !== null) setChartQuote(livePrices[item.symbol], 'WS');
-    else if (item.quote_valid && fresh(restTs) && posNum(item.price) !== null) setChartQuote(item.price, 'REST');
+    const wsTs=livePriceTs[item.symbol], scanTs=item.quote_ts, now=Date.now();
+    const scanQuote=item.quote_valid===true&&posNum(item.price)!==null&&validChartQuoteStamp(scanTs,now);
+    if(validChartQuoteStamp(wsTs,now)&&now-wsTs<=60000&&posNum(livePrices[item.symbol])!==null){
+      setChartQuote(livePrices[item.symbol], 'WS');
+      chartQuoteText=()=>chartQuoteNote('WS',wsTs);
+    }else if(scanQuote){
+      if(now-scanTs<=60000)setChartQuote(item.price, 'SCANNER');
+      chartQuoteText=()=>chartQuoteNote('SCANNER',scanTs);
+    }else{
+      chartQuoteText=()=>chartQuoteNote(null,null);
+    }
     const note = $('ms-chart-note');
     if (note) {
       note.hidden = false;
@@ -741,7 +748,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       if (item.status === 'IN_TRADE' && item.phase !== 'PENDING_LIMIT' && opened > 0) {
         msg += ' Вхід '+kyivChartTime(opened,true)+'. SL діє з '+kyivChartTime(Number(item.stop_effective_ts || opened),true)+'. Лінія не є історією стопа.';
       }
-      chartNoteBase=msg;chartQuoteText=chartQuoteLine ? ' Сіра лінія — поточна ціна ('+(fresh(wsTs)&&posNum(livePrices[item.symbol])!==null?'WS':'REST')+').' : '';refreshChartNote();
+      chartNoteBase=msg;refreshChartNote();
     }
     if(typeof candleSeries.applyOptions==='function')candleSeries.applyOptions({autoscaleInfoProvider:autoscaleTradeLevels});
     if(!reuse||changedKey)chart.timeScale().fitContent();
@@ -753,6 +760,16 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     return new Intl.DateTimeFormat('uk-UA', {timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit',...(seconds?{second:'2-digit'}:{})}).format(new Date(ms));
   }
 
+  function validChartQuoteStamp(ts,now) {
+    return Number.isSafeInteger(ts)&&ts>0&&ts<=now;
+  }
+
+  function chartQuoteNote(source,stamp,now=Date.now()) {
+    if(!validChartQuoteStamp(stamp,now)||!(source==='WS'||source==='SCANNER'))return ' · Котирування недоступне';
+    const age=Math.floor((now-stamp)/1000),label=source==='WS'?'Котирування MEXC WS':'Знімок сканера';
+    return ' · '+(chartQuoteLine?'Сіра лінія: ':'')+label+' '+kyivChartTime(stamp,true)+' Київ (вік '+age+' с'+(now-stamp>60000?', застаріле':'')+')';
+  }
+
   function setChartQuote(price, title) {
     if (!candleSeries || posNum(price) === null) return;
     const opts={price:Number(price), color:'#94a3b8', lineWidth:1, lineStyle:3, axisLabelVisible:true, title:''};
@@ -762,8 +779,10 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
 
   function tickChartPrice(sym, price) {
     if (!candleSeries || sym !== selectedSymbol) return;
+    const ts=livePriceTs[sym], now=Date.now();
+    if(!validChartQuoteStamp(ts,now)||now-ts>60000||posNum(price)===null)return;
     setChartQuote(price, 'WS');
-    chartQuoteText=' Сіра лінія — поточна ціна (WS).';refreshChartNote();
+    chartQuoteText=()=>chartQuoteNote('WS',ts);refreshChartNote();
   }
 
   function renderChartFor(item) {
