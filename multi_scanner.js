@@ -1,5 +1,5 @@
 import { readPageData } from "./pages-reader.js?v=20261220-6";
-import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs } from "./live-kline-policy.js?v=20261220-4";
+import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource } from "./live-kline-policy.js?v=20261222-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
@@ -424,16 +424,17 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       const now=Date.now();
       const bucket=Math.floor(now/1000/f.step)*f.step;
       const forming=chartFeedKey===f.key&&chartDisplayLast===bucket;
+      const applied=appliedLiveSource(f,now,ws?.readyState===1);
       if(f.interval==='Hour4'&&h4SnapshotBars(f).length>=2){
         const history=h4SnapshotBars(f),last=Number(history.at(-1).t);
         const stale=now/1000-last-14400>14400;
-        extra=' · Історія H4: з бота ('+history.length+' св.)'+(stale?' · останні доступні дані':'')+(f.lastWs&&now-f.lastWs<=30000&&ws?.readyState===1?' · WS: свічки':f.lastRest&&now-f.lastRest<=30000?' · REST: свічки':' · очікуємо живі свічки');
+        extra=' · Історія H4: з бота ('+history.length+' св.)'+(stale?' · останні доступні дані':'')+(applied==='WS'?' · WS: свічки':applied==='REST'?' · REST: свічки':' · очікуємо живі свічки');
       }
       else if(f.interval==='Hour4'&&!f.historyLoaded)extra=f.loading?' · Завантажуємо історію H4':f.recoveryFailed?' · MEXC недоступний, повторимо':' · Очікуємо історію H4';
       else if(f.gap) extra=f.loading?' · Пропуск свічок: відновлюємо MEXC':f.recoveryFailed?' · Пропуск свічок: MEXC недоступний, повторимо':' · Пропуск свічок: очікуємо дані MEXC';
-      else if(f.lastWs&&now-f.lastWs<=30000&&ws?.readyState===1)extra=' · WS: свічки отримано'+(forming?' · поточна свічка формується':'');
+      else if(applied==='WS')extra=' · WS: свічки отримано'+(forming?' · поточна свічка формується':'');
       else if(f.recoveryFailed&&!f.loading)extra=' · Свічки MEXC: прямий REST не дав даних';
-      else if(f.lastRest&&now-f.lastRest<=30000)extra=' · REST: свічки отримано'+(forming?' · поточна свічка формується':'');
+      else if(applied==='REST')extra=' · REST: свічки отримано'+(forming?' · поточна свічка формується':'');
       else if(f.loading)extra=' · Свічки MEXC: завантажуємо';
       else if(ws?.readyState===1&&klineSubscription?.key===f.key)extra=' · WS: підписку надіслано, чекаємо свічок';
       else if(ws?.readyState===0)extra=' · WS: підключаємось, чекаємо свічок';
@@ -475,7 +476,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   function storeLiveBar(feed,bar,source,received=Date.now()){
     const old=feed.bars.get(bar.time);
     if(old&&old.received>received)return false;
-    feed.bars.set(bar.time,{bar,source,received});
+    feed.bars.set(bar.time,{bar,source,received,...(old?.serverTs?{serverTs:old.serverTs}:{})});
     if(feed.bars.size>240){const times=[...feed.bars.keys()].sort((a,b)=>a-b);for(const t of times.slice(0,-240))feed.bars.delete(t);}
     return true;
   }
@@ -513,18 +514,20 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       const payload=await resp.json(),d=payload?.data;
       if(payload.success===false||!Array.isArray(d?.time))throw new Error('Invalid MEXC candles');
       if(feed!==currentFeed()||(!live&&feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2))return;
-      let valid=0,current=0;
+      let valid=0,current=0,appliedCurrent=false;
       for(let i=0;i<d.time.length;i++){
         let t=Number(d.time[i]);if(t>=10000000000)t/=1000;
         const bar=validMarketBar(t,d.open?.[i],d.high?.[i],d.low?.[i],d.close?.[i],feed.step,now);
-        if(!bar)continue;valid++;if(isCurrentCandle(bar.time,feed.step,Date.now()))current++;
+        if(!bar)continue;valid++;const isCurrent=isCurrentCandle(bar.time,feed.step,Date.now());if(isCurrent)current++;
         const old=feed.bars.get(bar.time);
         // Do not overwrite a WS update delivered while REST was in flight.
-        if(old&&(old.received>=now||(old.source==='WS'&&bar.time===Math.floor(now/1000/feed.step)*feed.step&&now-old.received<30000)))continue;
-        storeLiveBar(feed,bar,'REST',now);
+        if(!canApplyRestBar(old,isCurrent,now))continue;
+        // REST has no exchange update stamp. A later WS frame must clear the
+        // receipt watermark, not just the beginning of this HTTP request.
+        if(storeLiveBar(feed,bar,'REST',Date.now())&&isCurrent)appliedCurrent=true;
       }
       if(!valid||(live&&!current))throw new Error('No current valid candles');
-      if(current)feed.lastRest=Date.now();feed.recoveryFailed=false;liveRestFailures=0;
+      if(appliedCurrent)feed.lastRest=Date.now();feed.recoveryFailed=false;liveRestFailures=0;
       if(h4&&!live){
         feed.historyLoaded=[...feed.bars.values()].filter(x=>x.bar.time+feed.step<=now/1000).length>1;
         // Refresh level/entry markers after backfill; fit only after the first history response.
@@ -571,9 +574,9 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if(bar.time<=end)return false;
     const old=feed.bars.get(bar.time),rawTs=Number(msg.ts||0);
     const ts=rawTs>0?(rawTs<10000000000?rawTs*1000:rawTs):0;
-    if(ts&&!validServerStamp(ts)||old?.serverTs&&ts&&ts<old.serverTs)return false;
+    if((ts&&!validServerStamp(ts))||!canApplyWsBar(old,ts))return false;
     // Accept gap repair, but only an actual current bar refreshes the live status.
-    storeLiveBar(feed,bar,'WS');if(ts)feed.bars.get(bar.time).serverTs=ts;
+    if(!storeLiveBar(feed,bar,'WS'))return false;if(ts)feed.bars.get(bar.time).serverTs=ts;
     if(isCurrentCandle(bar.time,feed.step))feed.lastWs=Date.now();refreshLiveChart(feed,bar);
     if(feed.gap)recoverKlines(feed);
     return true;
