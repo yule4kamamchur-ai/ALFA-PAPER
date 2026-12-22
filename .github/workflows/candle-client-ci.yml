@@ -1,0 +1,22 @@
+name: Verify public dashboard candle client
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/candle-client-ci.yml'
+      - 'index.html'
+      - 'multi_scanner.js'
+      - 'live-kline-policy.js'
+      - 'mexc-protobuf.js'
+      - 'tests/**'
+permissions:
+  contents: read
+jobs:
+  offline-client:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Run the dashboard tests offline
+        run: node --test tests/*.test.mjs
