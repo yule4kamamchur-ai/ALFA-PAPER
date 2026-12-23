@@ -189,6 +189,7 @@ const alfaAtlasProjection = (() => {
     const stats=Object.fromEntries(["MANUAL","BOT"].map(k=>[k,ns(data.close_origin_stats?.[k],"trades wins net_usd")]).filter(([,v])=>Object.keys(v).length));
     return {project:"ALFA",mode:"PAPER",schema_version:1,exchange:"MEXC",main_profile:"V168_PROFIT_5_7",main_status:"OK",
       updated_ts:asof,last_attempt_ts:asof,updated_kyiv:t(data.updated_kyiv),paper_started_ts:started,
+      ...times(data,"scan_started_ts",asof),
       version:k(data.version)||"ALFA_PAPER",health:{status:h.status,...ns(h,"assets expected_assets fresh_quotes fresh_analysis_count errors expected_interval_sec"),...ss(h,"source")},
       defaults:ns(data.defaults,"deposit_usdt risk_pct max_leverage position_margin_usdt max_positions"),
       main_policy:{...ns(data.main_policy,policyKeys),...bs(data.main_policy,"strict_risk"),...ks(data.main_policy,"sizing_policy")},

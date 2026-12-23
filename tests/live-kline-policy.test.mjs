@@ -48,3 +48,26 @@ test('a delayed WS that falls inside a slow REST request cannot replace its resu
  for(const stamp of [19999,20000,20500,22999,23000])assert.equal(canApplyWsBar(old,stamp),false);
  assert.equal(canApplyWsBar(old,23001),true);
 });
+
+import {scannerClosedKlines} from '../live-kline-policy.js';
+test('scanner closed bars require authentic snapshot, clock, symbol and timeframe',()=>{
+  const start=1798006292753,asof=1798006303106,b={t:1798006200,o:1,h:2,l:.5,c:1.5};
+  const item={symbol:'APT_USDT',analysis_fresh:true,chart_candles_1m:[b]};
+  const d={project:'ALFA',mode:'PAPER',exchange:'MEXC',updated_ts:asof,scan_started_ts:start,health:{status:'OK'},instruments:[item]};
+  const get=(x=item,data=d,now=asof,tf='1m')=>scannerClosedKlines(x,tf,data,now);
+  assert.deepEqual(get().bars,[b]);assert.equal(get().lastClose,1798006260000);assert.equal(get().stale,false);
+  assert.equal(get(item,{...d,exchange:'OTHER'}).reason,'UNKNOWN');
+  assert.equal(get(item,{...d,scan_started_ts:undefined}).reason,'UNKNOWN');
+  assert.equal(get({...item}).reason,'UNKNOWN');
+  assert.equal(get(item,d,asof,'5m').reason,'EMPTY');
+  for(const bars of [[{...b,t:b.t+60}],[b,b],[{...b,c:3}],[{...b,t:b.t+1}]]){
+    const x={...item,chart_candles_1m:bars};
+    assert.equal(get(x,{...d,instruments:[x]}).reason,'INVALID_CLOSED_BAR');
+  }
+  const gap={...item,chart_candles_1m:[{...b,t:b.t-120},b]};
+  assert.deepEqual(get(gap,{...d,instruments:[gap]}).bars,[]);
+  assert.equal(get(gap,{...d,instruments:[gap]}).reason,'GAP');
+  assert.equal(get(item,d,asof+180001).stale,true);
+  const x={...item,analysis_fresh:false};
+  assert.equal(get(x,{...d,instruments:[x]}).stale,true);
+});
