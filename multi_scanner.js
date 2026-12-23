@@ -1,5 +1,5 @@
 import { readPageData } from "./pages-reader.js?v=20261220-6";
-import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource } from "./live-kline-policy.js?v=20261222-1";
+import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines } from "./live-kline-policy.js?v=20261223-closed-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
@@ -26,7 +26,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   const atlasList = (x,n,check) => Array.isArray(x) && x.length<=n && x.every(check);
   const atlasArrayIf = (x,n,check) => x===undefined || atlasList(x,n,check);
   const atlasObjectIf = x => x===undefined || atlasRecord(x);
-  const atlasTop = new Set(('project mode schema_version exchange main_profile main_status updated_ts last_attempt_ts updated_kyiv paper_started_ts version health defaults main_policy main_summary portfolio btc_macro top_pick instruments oil_slot cm_slot metal_slot closed_history history_complete quarantine_monitor notification_center close_origin_stats manual_control errors').split(' '));
+  const atlasTop = new Set(('project mode schema_version exchange main_profile main_status updated_ts scan_started_ts last_attempt_ts updated_kyiv paper_started_ts version health defaults main_policy main_summary portfolio btc_macro top_pick instruments oil_slot cm_slot metal_slot closed_history history_complete quarantine_monitor notification_center close_origin_stats manual_control errors').split(' '));
   function boundedAtlasTree(root) {
     let left=40_000;
     function visit(x,depth) {
@@ -372,7 +372,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   // V17.1.7: display-only market feed. The scanner's closed candles and
   // committed trade state are never changed by these browser-side updates.
   const KLINE_TF = {'1m':['Min1',60], '5m':['Min5',300], '15m':['Min15',900], '4h':['Hour4',14400]};
-  const snapshotChartBars = (item,tf) => (tf==='1m'?item?.chart_candles_1m:tf==='5m'?item?.candles_5m:tf==='15m'?item?.candles_15m:tf==='4h'?item?.chart_candles_4h:null)||[];
+  const snapshotChartBars = (item,tf) => scannerClosedKlines(item,tf,latestData).bars;
   // H4 uses the existing scanner snapshot first; direct REST is a fallback for old snapshots.
   const H4_BACKFILL_BARS=100, H4_RETRY_MS=60000;
   const h4AxisFormatter=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',hour:'2-digit'});
@@ -442,8 +442,13 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       else extra=' · Живі свічки: очікуємо MEXC';
       if(f.interval!=='Hour4'&&chartFeedKey===f.key&&Number.isSafeInteger(chartDisplayLast)&&chartDisplayLast>0&&chartDisplayLast<bucket-f.step)extra+=' · остання свічка на графіку застаріла';
     }
+    const selected=latestData?.instruments?.find(x=>x.symbol===selectedSymbol);
+    const closed=scannerClosedKlines(selected,selectedTf,latestData);
+    const closedNote=closed.reason==='GAP'?' · Закриті свічки ALFA: прогалина, зріз не підтверджено':
+      closed.lastClose===null?' · Закриті свічки ALFA: джерело/час не підтверджено':
+      ' · Закриті MEXC · знімок ALFA '+kyivChartTime(closed.asof,true)+' · останнє закриття '+kyivChartTime(closed.lastClose,true)+(closed.stale||isSnapshotStale(latestData)?' · застарілий зріз':'');
     const quoteNote=typeof chartQuoteText==='function'?chartQuoteText():'';
-    const text=chartNoteBase+quoteNote+extra;if(note.textContent!==text)note.textContent=text;
+    const text=chartNoteBase+quoteNote+closedNote+extra;if(note.textContent!==text)note.textContent=text;
   }
   // Diagnostics must not affect transport startup or retries.
   function refreshChartStatus() { try{refreshChartNote();}catch(_){} }
@@ -611,8 +616,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         : '<div class="ms-empty">Очікуємо підтверджені свічки цього таймфрейму після наступного циклу…</div>';
       const note = $('ms-chart-note');
       if (note) {
-        note.hidden = selectedTf!=='4h';
-        if(selectedTf==='4h'){chartNoteBase='Київ · H4, лише графік MEXC.';refreshChartNote();}
+        note.hidden = false;
+        chartNoteBase=selectedTf==='4h'?'Київ · H4, лише графік MEXC.':'Київ · очікуємо підтверджені свічки.';refreshChartNote();
       }
       if(legend)legend.hidden=true;
       return;

@@ -33,3 +33,27 @@ export function appliedLiveSource(feed, now, wsOpen){
   if(r>0&&now>=r&&now-r<=30000&&r>=w)return 'REST';
   return null;
 }
+
+const SCAN_TF = Object.freeze({'1m':['chart_candles_1m',60],'5m':['candles_5m',300],'15m':['candles_15m',900],'4h':['chart_candles_4h',14400]});
+export function scannerClosedKlines(item,tf,data,now=Date.now()){
+  const [field,step]=SCAN_TF[tf]||[];
+  const asof=data?.updated_ts,start=data?.scan_started_ts;
+  const unknown={bars:[],lastClose:null,asof:null,stale:true,reason:'UNKNOWN'};
+  if(!step||!item||!item.symbol||data?.project!=='ALFA'||data.mode!=='PAPER'||data.exchange!=='MEXC'||
+     !Number.isSafeInteger(asof)||!Number.isSafeInteger(start)||start<=0||asof<start||!Number.isFinite(now)||now<asof||
+     !Array.isArray(data.instruments)||!data.instruments.includes(item))return unknown;
+  const source=item[field];
+  if(!Array.isArray(source)||!source.length)return {...unknown,asof,reason:'EMPTY'};
+  let previous=0;
+  for(const b of source){
+    if(!b||!Number.isSafeInteger(b.t)||b.t<=previous||b.t%step!==0||(b.t+step)*1000>start||
+       ![b.o,b.h,b.l,b.c].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)||
+       b.l>Math.min(b.o,b.c)||b.h<Math.max(b.o,b.c))return {...unknown,asof,reason:'INVALID_CLOSED_BAR'};
+    if(previous&&b.t-previous!==step)return {...unknown,asof,reason:'GAP'};
+    previous=b.t;
+  }
+  const lastClose=(previous+step)*1000;
+  const stale=now-asof>180000 || lastClose<Math.floor(start/1000/step)*step*1000 || now-lastClose>(step*1000+180000) ||
+    !['OK','DEGRADED'].includes(data.health?.status)||item.analysis_fresh!==true;
+  return {bars:source,lastClose,asof,stale,reason:stale?'STALE':'VERIFIED'};
+}
