@@ -71,3 +71,20 @@ test('scanner closed bars require authentic snapshot, clock, symbol and timefram
   const x={...item,analysis_fresh:false};
   assert.equal(get(x,{...d,instruments:[x]}).stale,true);
 });
+
+import {chartQuoteFreshness} from '../live-kline-policy.js';
+test('Quote line freshness uses source clock independently of closed candles',()=>{
+ const start=1798006292000,asof=start+5000,quote=start+3000;
+ const scan={project:'ALFA',mode:'PAPER',exchange:'MEXC',scan_started_ts:start,updated_ts:asof};
+ assert.equal(chartQuoteFreshness('SCANNER',quote,asof,scan),'FRESH');
+ assert.equal(chartQuoteFreshness('SCANNER',quote,quote+60000,scan),'FRESH');
+ assert.equal(chartQuoteFreshness('SCANNER',quote,quote+60001,scan),'STALE');
+ for(const stamp of [start-1,asof+1,NaN,0,undefined])assert.equal(chartQuoteFreshness('SCANNER',stamp,asof+100,scan),'UNKNOWN');
+ assert.equal(chartQuoteFreshness('SCANNER',quote,asof-1,scan),'UNKNOWN');
+ assert.equal(chartQuoteFreshness('SCANNER',quote,asof,{...scan,exchange:'BINANCE'}),'UNKNOWN');
+ assert.equal(chartQuoteFreshness('SCANNER',quote,asof,{...scan,scan_started_ts:undefined}),'UNKNOWN');
+ assert.equal(chartQuoteFreshness('WS',quote,quote+60001),'STALE');
+ assert.equal(chartQuoteFreshness('WS',quote,quote-1),'UNKNOWN');
+ assert.equal(chartQuoteFreshness('WS',quote,quote+60000),'FRESH');
+ assert.equal(chartQuoteFreshness('REST',quote,asof),'UNKNOWN');
+});
