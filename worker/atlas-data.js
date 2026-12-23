@@ -27,7 +27,7 @@ const alfaAtlasProjection = (() => {
   const ks = (x,keys) => row(x,keys,k);
   const times = (x,keys,asof) => row(x,keys,v=>ts(v)&&v<=asof ? v : undefined);
   const count=x=>Number.isSafeInteger(x)&&x>=0&&x<=1e8?x:undefined;
-  const sized=x=>({...ns(x,"deposit_usdt position_usdt effective_leverage contract_size contracts contract_step portfolio_reserved_risk_usd risk_usd v168_net_tp_usd target_profit_usd v168_margin_usd v168_leverage sl_pct tp_pct"),...bs(x,"portfolio_capped")});
+  const sized=x=>({...ns(x,"deposit_usdt position_usdt effective_leverage contract_size contracts contract_step portfolio_reserved_risk_usd risk_usd v168_net_tp_usd target_profit_usd v168_margin_usd v168_leverage v168_reserved_margin_usd v168_planned_loss_cost_usd v168_planned_tp_cost_usd v168_net_rr_usd primary_margin_ceiling_usdt primary_funded_free_collateral_usdt sl_pct tp_pct"),...ks(x,"primary_allocation_mode"),...bs(x,"portfolio_capped")});
   const child=(out,key,v)=>{if(v&&Object.keys(v).length)out[key]=v;};
   const validId=(x)=>x&&Number.isSafeInteger(x)&&x>0;
   const tradeKey=a=>{
@@ -158,7 +158,7 @@ const alfaAtlasProjection = (() => {
     return {schema:1,asof_ts:asof,events:[...map.values()].sort((a,b)=>a.when-b.when)};
   }
   const sumKeys="balance_usdt equity_usdt realised_usdt policy_realised_usdt initial_deposit trades wins wr_pct pf risk_budget_usdt max_positions max_unprotected position_margin_usdt max_trade_risk_usdt free_slots protected_count unprotected_count margin_used_usdt free_margin_usdt reserved_usdt notional_cap_usdt weekly_closed_usdt open_count admissions";
-  const policyKeys="reference_balance_usdt reference_max_risk_usdt reference_min_net_tp_usd reference_target_risk_usd min_risk_usd max_risk_usd risk_scale min_net_tp_usd target_risk_usd max_leverage min_leverage max_unprotected max_positions position_margin_usdt initial_balance_usdt trade_allocation_usdt";
+  const policyKeys="reference_balance_usdt reference_max_risk_usdt reference_min_net_tp_usd reference_target_risk_usd min_risk_usd max_risk_usd risk_scale min_net_tp_usd target_risk_usd max_leverage min_leverage max_unprotected max_positions position_margin_usdt initial_balance_usdt trade_allocation_usdt actual_min_net_tp_usd actual_min_net_rr collateral_slots";
   function project(raw,core) {
     const data=obj(raw), c=obj(core), marker=obj(data.alfa_runtime), m=obj(data.main_summary), h=obj(data.health), asof=ts(data.updated_ts);
     if(c.project!=="ALFA"||c.mode!=="PAPER"||c.schema_version!==1||marker.project!=="ALFA"||marker.mode!=="PAPER"||marker.schema!==1||
@@ -192,8 +192,8 @@ const alfaAtlasProjection = (() => {
       ...times(data,"scan_started_ts",asof),
       version:k(data.version)||"ALFA_PAPER",health:{status:h.status,...ns(h,"assets expected_assets fresh_quotes fresh_analysis_count errors expected_interval_sec"),...ss(h,"source")},
       defaults:ns(data.defaults,"deposit_usdt risk_pct max_leverage position_margin_usdt max_positions"),
-      main_policy:{...ns(data.main_policy,policyKeys),...bs(data.main_policy,"strict_risk"),...ks(data.main_policy,"sizing_policy")},
-      main_summary,portfolio:{...ns(data.portfolio,sumKeys),...ks(data.portfolio,"status")},
+      main_policy:{...ns(data.main_policy,policyKeys),...bs(data.main_policy,"strict_risk"),...ks(data.main_policy,"sizing_policy allocation_mode")},
+      main_summary,portfolio:{...ns(data.portfolio,sumKeys+" used_risk_usd risk_usd used_notional_usd notional_usd"),...ks(data.portfolio,"status")},
       btc_macro:btc,top_pick:used.has(data.top_pick?.symbol)?{symbol:data.top_pick.symbol}:null,
       instruments,...slots,closed_history:closed,history_complete:!!started&&count(m.trades)===closed.length&&closed.length===list(data.closed_history).length,
       quarantine_monitor:qmon(data.quarantine_monitor,asof),notification_center:notices(data.notification_center,asof,started),
