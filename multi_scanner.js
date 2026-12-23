@@ -1,6 +1,6 @@
 import { paperSizingView } from "./paper-sizing-display.js?v=20261223-sizing-1";
 import { readPageData } from "./pages-reader.js?v=20261223-sizing-1";
-import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness } from "./live-kline-policy.js?v=20261223-quote-1";
+import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
@@ -107,7 +107,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   let lastBars = [];
   let chartQuoteLine = null;
   let ws = null;
-  let wsPingTimer = null;
+  let wsPingTimer = null, wsRetryTimer = null, wsFailures = 0, wsCloseInfo = null, wsRetryAt = 0, wsPolicyHold = false;
   const quoteFresh=ts=>Number.isSafeInteger(ts)&&ts<=Date.now()&&Date.now()-ts<=30000;
 
   const $ = (id) => document.getElementById(id);
@@ -398,8 +398,11 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       else if(f.loading)extra=' · Свічки MEXC: завантажуємо';
       else if(ws?.readyState===1&&klineSubscription?.key===f.key)extra=' · WS: підписку надіслано, чекаємо свічок';
       else if(ws?.readyState===0)extra=' · WS: підключаємось, чекаємо свічок';
-      else if(ws?.readyState===2||ws?.readyState===3)extra=' · WS: з’єднання закрито, чекаємо повтору';
+      else if(ws?.readyState===2||ws?.readyState===3)extra=wsPolicyHold?' · WS: з’єднання закрито':' · WS: з’єднання закрито, чекаємо повтору';
       else extra=' · Живі свічки: очікуємо MEXC';
+      if(f.recoveryFailed&&f.restDiagnostic){const d=f.restDiagnostic;extra+=' · REST: '+(d.kind==='NETWORK_OR_CORS_UNKNOWN'?'мережа або CORS (причина невідома)':d.kind==='TIMEOUT'?'тайм-аут':d.kind==='INVALID_RESPONSE'?'некоректна відповідь':d.kind==='LOCAL_PROCESSING_UNKNOWN'?'локальна обробка, причина невідома':d.kind==='NO_CURRENT_CANDLE'?'немає підтвердженої поточної свічки':d.kind==='ABORTED'?'скасовано':d.kind.replace('_',' '))+' · '+kyivChartTime(d.at,true);}
+      if(f.firstWsAppliedAt)extra+=' · WS: перша підтверджена поточна свічка '+kyivChartTime(f.firstWsAppliedAt,true);
+      if(wsCloseInfo&&ws?.readyState!==1){extra+=' · WS: '+(wsCloseInfo.kind==='POLICY_VIOLATION'?'закрито політикою (1008); автоматичний повтор призупинено':wsCloseInfo.kind==='ABNORMAL_UNKNOWN'?'ненормальне закриття (1006), причина невідома':wsCloseInfo.kind==='UNKNOWN'?'причина закриття невідома':'закрито ('+wsCloseInfo.code+')')+(wsRetryAt>now?' · повтор через '+Math.ceil((wsRetryAt-now)/1000)+' с':'');}
       if(f.interval!=='Hour4'&&chartFeedKey===f.key&&Number.isSafeInteger(chartDisplayLast)&&chartDisplayLast>0&&chartDisplayLast<bucket-f.step)extra+=' · остання свічка на графіку застаріла';
     }
     const selected=latestData?.instruments?.find(x=>x.symbol===selectedSymbol);
@@ -457,8 +460,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if(!live&&feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2){feed.historyLoaded=true;return;}
     const now=Date.now();if(!live&&!force&&now-feed.lastRequest<(feed.interval==='Hour4'?H4_RETRY_MS:15000))return;
     if(!live)feed.lastRequest=now;feed.loading=true;liveRestLoading=true;liveRestNext=Math.max(liveRestNext,now+LIVE_KLINE_INTERVAL_MS);
-    const controller=new AbortController();feed.controller=controller;const timer=setTimeout(()=>controller.abort(),live?5000:9000);
-    let retryAfter='';
+    const controller=new AbortController();feed.controller=controller;let timedOut=false;const timer=setTimeout(()=>{timedOut=true;controller.abort();},live?5000:9000);
+    let retryAfter='',status=null,stage='FETCH';
     refreshChartStatus();
     try{
       const end=Math.floor(now/1000);
@@ -475,9 +478,10 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       const start=live?end-feed.step*3:Math.max(end-feed.step*240,Math.min(from,end-feed.step*3));
       const url=`https://api.mexc.com/api/v1/contract/kline/${encodeURIComponent(feed.symbol)}?interval=${feed.interval}&start=${start}&end=${end}`;
       const resp=await fetch(url,{cache:'no-store',credentials:'omit',signal:controller.signal});
-      if(!resp.ok){retryAfter=resp.headers.get('Retry-After')||'';throw new Error('HTTP '+resp.status);}
-      const payload=await resp.json(),d=payload?.data;
+      if(!resp.ok){status=resp.status;retryAfter=resp.headers.get('Retry-After')||'';throw new Error('HTTP '+resp.status);}
+      stage='JSON';const payload=await resp.json(),d=payload?.data;stage='PAYLOAD';
       if(payload.success===false||!Array.isArray(d?.time))throw new Error('Invalid MEXC candles');
+      stage='LOCAL_PROCESSING';
       if(feed!==currentFeed()||(!live&&feed.interval==='Hour4'&&h4SnapshotBars(feed).length>=2))return;
       let valid=0,current=0,appliedCurrent=false;
       for(let i=0;i<d.time.length;i++){
@@ -491,15 +495,15 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         // receipt watermark, not just the beginning of this HTTP request.
         if(storeLiveBar(feed,bar,'REST',Date.now())&&isCurrent)appliedCurrent=true;
       }
-      if(!valid||(live&&!current))throw new Error('No current valid candles');
-      if(appliedCurrent)feed.lastRest=Date.now();feed.recoveryFailed=false;liveRestFailures=0;
+      if(!valid||(live&&!current)){stage='NO_CURRENT';throw new Error('No current valid candles');}
+      if(appliedCurrent)feed.lastRest=Date.now();feed.recoveryFailed=false;feed.restDiagnostic=null;liveRestFailures=0;
       if(h4&&!live){
         feed.historyLoaded=[...feed.bars.values()].filter(x=>x.bar.time+feed.step<=now/1000).length>1;
         // Refresh level/entry markers after backfill; fit only after the first history response.
         if(item){const hadChart=chartFeedKey===feed.key;renderLevelsChart(latestData?.instruments?.find(x=>x.symbol===feed.symbol)||item);if(initialH4&&hadChart)chart?.timeScale().fitContent();}
         else refreshLiveChart(feed);
       }else refreshLiveChart(feed);
-    }catch(_){if(!controller.signal.aborted||feed===currentFeed()){feed.recoveryFailed=true;liveRestFailures++;liveRestNext=Date.now()+liveKlineRetryMs(liveRestFailures,retryAfter);}}
+    }catch(_){if(!controller.signal.aborted||feed===currentFeed()){feed.recoveryFailed=true;feed.restDiagnostic={kind:restFailureKind({status,timedOut,aborted:controller.signal.aborted,stage}),at:Date.now()};liveRestFailures++;liveRestNext=Date.now()+liveKlineRetryMs(liveRestFailures,retryAfter);}}
     finally{clearTimeout(timer);feed.loading=false;liveRestLoading=false;feed.controller=null;if(feed===currentFeed())refreshChartNote();}
   }
   function syncKlineSubscription(force=false){
@@ -512,9 +516,10 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if(!wanted){klineFeed?.controller?.abort();klineFeed=null;return;}
     if(!klineFeed||klineFeed.key!==key){
       klineFeed?.controller?.abort();
-      klineFeed={key,symbol:selectedSymbol,interval:wanted[0],step:wanted[1],bars:new Map(),lastWs:0,lastRest:0,lastRequest:0,loading:false,gap:false};
+      klineFeed={key,symbol:selectedSymbol,interval:wanted[0],step:wanted[1],bars:new Map(),lastWs:0,firstWsAppliedAt:0,lastRest:0,lastRequest:0,loading:false,gap:false};
     }
     if(ws?.readyState===1&&!klineSubscription){
+      klineFeed.firstWsAppliedAt=0;
       ws.send(JSON.stringify({method:'sub.kline',param:{symbol:klineFeed.symbol,interval:klineFeed.interval},gzip:false}));
       klineSubscription={key,symbol:klineFeed.symbol};
       refreshChartStatus();
@@ -542,7 +547,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if((ts&&!validServerStamp(ts))||!canApplyWsBar(old,ts))return false;
     // Accept gap repair, but only an actual current bar refreshes the live status.
     if(!storeLiveBar(feed,bar,'WS'))return false;if(ts)feed.bars.get(bar.time).serverTs=ts;
-    if(isCurrentCandle(bar.time,feed.step))feed.lastWs=Date.now();refreshLiveChart(feed,bar);
+    if(isCurrentCandle(bar.time,feed.step)){feed.lastWs=Date.now();if(!feed.firstWsAppliedAt)feed.firstWsAppliedAt=feed.lastWs;wsFailures=0;}refreshLiveChart(feed,bar);
     if(feed.gap)recoverKlines(feed);
     return true;
   }
@@ -1139,8 +1144,16 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     patchPositionPnl(item);
   }
 
+  function scheduleWsRetry(code){
+    if(wsRetryTimer!==null||wsPolicyHold)return;
+    wsFailures++;
+    const delay=wsRetryDelay(wsFailures,code);
+    if(delay===null){wsPolicyHold=true;wsRetryAt=0;return;}
+    wsRetryAt=Date.now()+delay;
+    wsRetryTimer=setTimeout(()=>{wsRetryTimer=null;wsRetryAt=0;connectMexcWebSocket();},delay);
+  }
   function connectMexcWebSocket() {
-    if (typeof window.WebSocket === 'undefined') return;
+    if (typeof window.WebSocket === 'undefined'||wsRetryTimer!==null||wsPolicyHold) return;
     try {
       if(ws&&(ws.readyState===0||ws.readyState===1))return;
       const socket=new WebSocket(MEXC_PROTOBUF_WS);socket.binaryType='arraybuffer';ws=socket;
@@ -1170,6 +1183,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
             if(!validServerStamp(stamp)||!validServerStamp(Number(msg.ts)||stamp)||stamp<=(livePriceTs[msg.symbol]||0))return;
             const p = posNum(msg.data.lastPrice);
             if (p !== null) {
+              wsFailures=0;
               livePrices[msg.symbol] = p;
               livePriceTs[msg.symbol] = stamp;
               const rate = Number(msg.data.riseFallRate);
@@ -1179,16 +1193,17 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
           }
         } catch (_) {}
       };
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         if(ws!==socket)return;
         if (wsPingTimer) clearInterval(wsPingTimer);
+        const code=Number.isSafeInteger(ev?.code)?ev.code:null;
+        wsCloseInfo={code,kind:wsCloseKind(code),at:Date.now()};scheduleWsRetry(code);
         klineSubscription=null;livePrices={};livePriceTs={};liveChanges={};refreshChartNote();
         if(latestData)renderAll(true);
-        setTimeout(connectMexcWebSocket, 5000);
       };
       ws.onerror = () => {try {socket.close();} catch (_) {}};
       refreshChartStatus();
-    } catch (_) {setTimeout(connectMexcWebSocket,5000);}
+    } catch (_) {wsCloseInfo={code:null,kind:'UNKNOWN',at:Date.now()};scheduleWsRetry(null);refreshChartStatus();}
   }
 
 

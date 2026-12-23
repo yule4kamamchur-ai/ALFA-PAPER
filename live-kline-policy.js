@@ -69,3 +69,28 @@ export function chartQuoteFreshness(source,stamp,now,snapshot){
   }else if(source!=='WS')return 'UNKNOWN';
   return now-stamp>60000?'STALE':'FRESH';
 }
+
+// Diagnostics are observations only. A browser fetch rejection with no HTTP
+// response cannot distinguish CORS from network/provider denial.
+export function restFailureKind({status=null,timedOut=false,aborted=false,stage='FETCH'}={}){
+  if(Number.isInteger(status)&&status>=400&&status<=599)return 'HTTP_'+status;
+  if(timedOut)return 'TIMEOUT';
+  if(aborted)return 'ABORTED';
+  if(stage==='JSON'||stage==='PAYLOAD')return 'INVALID_RESPONSE';
+  if(stage==='NO_CURRENT')return 'NO_CURRENT_CANDLE';
+  if(stage==='LOCAL_PROCESSING')return 'LOCAL_PROCESSING_UNKNOWN';
+  return 'NETWORK_OR_CORS_UNKNOWN';
+}
+// Do not repeatedly retry a policy violation. Other closures back off.
+export function wsRetryDelay(failures,closeCode){
+  if(closeCode===1008)return null;
+  const n=Number.isSafeInteger(failures)&&failures>0?failures:1;
+  return Math.min(120000,5000*2**Math.min(5,n-1));
+}
+export function wsCloseKind(code){
+  if(!Number.isSafeInteger(code)||code<1000||code>4999)return 'UNKNOWN';
+  if(code===1008)return 'POLICY_VIOLATION';
+  if(code===1006)return 'ABNORMAL_UNKNOWN';
+  if(code===1000)return 'NORMAL';
+  return 'CLOSED';
+}
