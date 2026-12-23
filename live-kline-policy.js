@@ -57,3 +57,15 @@ export function scannerClosedKlines(item,tf,data,now=Date.now()){
     !['OK','DEGRADED'].includes(data.health?.status)||item.analysis_fresh!==true;
   return {bars:source,lastClose,asof,stale,reason:stale?'STALE':'VERIFIED'};
 }
+
+// Quote age is independent of closed-candle/snapshot freshness.
+export function chartQuoteFreshness(source,stamp,now,snapshot){
+  if(!Number.isSafeInteger(stamp)||stamp<=0||!Number.isSafeInteger(now)||stamp>now)return 'UNKNOWN';
+  if(source==='SCANNER'){
+    const start=snapshot?.scan_started_ts,asof=snapshot?.updated_ts;
+    if(snapshot?.project!=='ALFA'||snapshot?.mode!=='PAPER'||snapshot?.exchange!=='MEXC'||
+       !Number.isSafeInteger(start)||!Number.isSafeInteger(asof)||start<=0||asof<start||
+       stamp<start||stamp>asof||asof>now)return 'UNKNOWN';
+  }else if(source!=='WS')return 'UNKNOWN';
+  return now-stamp>60000?'STALE':'FRESH';
+}

@@ -1,5 +1,5 @@
 import { readPageData } from "./pages-reader.js?v=20261223-closed-2";
-import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines } from "./live-kline-policy.js?v=20261223-closed-1";
+import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness } from "./live-kline-policy.js?v=20261223-quote-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
 (function () {
@@ -734,7 +734,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       else {chartMarkers?.detach?.();chartMarkers=markers.length?window.LightweightCharts.createSeriesMarkers(candleSeries,markers):null;}
     }
     const wsTs=livePriceTs[item.symbol], scanTs=item.quote_ts, now=Date.now();
-    const scanQuote=item.quote_valid===true&&posNum(item.price)!==null&&validChartQuoteStamp(scanTs,now);
+    const scanQuote=item.quote_valid===true&&posNum(item.price)!==null&&chartQuoteFreshness('SCANNER',scanTs,now,latestData)!=='UNKNOWN';
     if(validChartQuoteStamp(wsTs,now)&&now-wsTs<=60000&&posNum(livePrices[item.symbol])!==null){
       setChartQuote(livePrices[item.symbol], 'WS');
       chartQuoteText=()=>chartQuoteNote('WS',wsTs);
@@ -773,9 +773,13 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   }
 
   function chartQuoteNote(source,stamp,now=Date.now()) {
-    if(!validChartQuoteStamp(stamp,now)||!(source==='WS'||source==='SCANNER'))return ' · Котирування недоступне';
+    const freshness=chartQuoteFreshness(source,stamp,now,latestData);
+    if(freshness!=='FRESH'&&chartQuoteLine&&candleSeries){
+      candleSeries.removePriceLine(chartQuoteLine);chartQuoteLine=null;
+    }
+    if(freshness==='UNKNOWN')return ' · Котирування недоступне · час/джерело не підтверджено';
     const age=Math.floor((now-stamp)/1000),label=source==='WS'?'Котирування MEXC WS':'Знімок сканера';
-    return ' · '+(chartQuoteLine?'Сіра лінія: ':'')+label+' '+kyivChartTime(stamp,true)+' Київ (вік '+age+' с'+(now-stamp>60000?', застаріле':'')+')';
+    return ' · '+(chartQuoteLine?'Сіра лінія: ':'')+label+' '+kyivChartTime(stamp,true)+' Київ (вік '+age+' с'+(freshness==='STALE'?', застаріле':'')+')';
   }
 
   function setChartQuote(price, title) {
@@ -2429,7 +2433,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     loadScannerState();
     connectMexcWebSocket();
     setInterval(pollTradeEvents, 3000);
-    setInterval(pollLiveKline,LIVE_KLINE_INTERVAL_MS);
+    setInterval(()=>{refreshChartStatus();pollLiveKline();},LIVE_KLINE_INTERVAL_MS);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden){pollTradeEvents();syncKlineSubscription();recoverKlines();}});
     setInterval(()=>{const f=currentFeed();if(f&&((f.interval==='Hour4'&&!f.historyLoaded)||f.gap||!f.lastWs||Date.now()-f.lastWs>30000))recoverKlines(f);refreshChartNote();},15000);
     setInterval(refreshDecisionStatus, 5000);
