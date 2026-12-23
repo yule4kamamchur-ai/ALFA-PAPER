@@ -181,6 +181,8 @@ const alfaAtlasProjection = (() => {
     }
     const closed=[...closeMap.values()].sort((a,b)=>b.closed_ts-a.closed_ts);
     const main_summary={mode:"PAPER_SEPARATE_ACCOUNT",asof_ts:asof,started_ts:started,...ns(m,sumKeys),
+      ...(k(m.financial_session?.id)?{financial_session_id:k(m.financial_session.id)}:{}),
+      ...(typeof n(m.scan_mdd_usdt)==="number"&&m.scan_mdd_usdt>=0?{scan_mdd_usdt:m.scan_mdd_usdt}:{}),
       ...bs(m,"allow_new quiet_hours_active weekly_full over_cap"),
       ...ss(m,"quiet_hours_window strategy_version risk_policy selection_policy potential_policy"),
       asset_stats:Object.fromEntries(Object.entries(obj(m.asset_stats)).filter(([s])=>symbol(s)).map(([s,x])=>[s,{...ns(x,"trades wins net_usd wr_pct pf"),...bs(x,"active complete")}]))};

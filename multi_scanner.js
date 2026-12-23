@@ -1,5 +1,5 @@
 import { paperSizingView } from "./paper-sizing-display.js?v=20261223-sizing-1";
-import { readPageData } from "./pages-reader.js?v=20261223-sizing-1";
+import { readPageData } from "./pages-reader.js?v=20261223-session-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -1760,7 +1760,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     timeZone:'Europe/Kyiv', year:'numeric', month:'2-digit', day:'2-digit'
   });
   const historyDayMs = 86400000;
-  const historyPeriods = {TODAY:'Сьогодні', TWO_DAYS:'За 2 дні', WEEK:'Поточний тиждень', ALL:'Архів · уся історія'};
+  const historyPeriods = {TODAY:'Сьогодні', TWO_DAYS:'За 2 дні', WEEK:'Поточний тиждень', ALL:'Уся поточна сесія'};
   // Display-only observation period. Never reset PAPER money, positions or learning.
   const assistantHistoryStart = 0; // ALFA ledger already starts independently; no display reset
   const assistantHistoryLabel = '';
@@ -1807,7 +1807,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     return `${String(date.getUTCDate()).padStart(2,'0')}.${String(date.getUTCMonth()+1).padStart(2,'0')}.${date.getUTCFullYear()}`;
   }
   function historyRangeLabel(period,now=Date.now()) {
-    if (period==='ALL') return 'Усі доступні записи';
+    if (period==='ALL') return 'Усі доступні записи поточної PAPER-сесії';
     const {start,end}=historyBounds(period,now);
     if (!Number.isFinite(start)||!Number.isFinite(end)) return '—';
     const assistantDay=historyDay(assistantHistoryStart);
@@ -1823,8 +1823,21 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     }
     return out;
   }
+  // Source-derived session boundary for display only; never mutate balances or market history.
+  function paperSessionLabel(data) {
+    const a=data?.main_summary?.started_ts, b=data?.paper_started_ts, asof=data?.updated_ts;
+    const valid=x=>Number.isSafeInteger(x)&&x>0&&Number.isSafeInteger(asof)&&x<=asof;
+    const start=valid(a)&&valid(b)&&a!==b?null:valid(a)?a:valid(b)?b:null;
+    const stamp=start===null?'невідомо':new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(start));
+    const base=data?.main_summary?.initial_deposit, mdd=data?.main_summary?.scan_mdd_usdt, id=data?.main_summary?.financial_session_id;
+    const sessionId=typeof id==='string'&&/^[A-Z0-9_]{1,100}$/.test(id)?` · ID: ${id}`:'';
+    const drawdown=Number.isFinite(mdd)&&mdd>=0?mdd.toFixed(2)+' USDT':'невідомо';
+    return `Незалежний журнал ALFA PAPER · початок поточної сесії: ${stamp}${start===null?'':' Київ'} · стартовий баланс: ${Number.isFinite(base)&&base>=0?base+' USDT':'невідомо'}${sessionId} · MDD за сканами: ${drawdown} · попередня історія не входить до поточної сесії`;
+  }
   function renderHistorySummary(now=Date.now()) {
     if(!latestData)return;
+    const session=$('ms-alfa-session');if(session)session.textContent=paperSessionLabel(latestData);
+    const allButton=document.querySelector('[data-hperiod="ALL"]');if(allButton)allButton.textContent='Уся поточна сесія';
     // No memory download on the regular render path. Main history is authoritative.
     const rows=getClosedHistoryRows(false);
     const main=latestData.main_profile==='V168_PROFIT_5_7';
