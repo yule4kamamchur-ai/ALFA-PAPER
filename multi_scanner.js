@@ -1,4 +1,4 @@
-import { readPageData } from "./pages-reader.js?v=20261220-6";
+import { readPageData } from "./pages-reader.js?v=20261223-closed-2";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines } from "./live-kline-policy.js?v=20261223-closed-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
