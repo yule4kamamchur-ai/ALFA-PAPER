@@ -88,3 +88,22 @@ test('Quote line freshness uses source clock independently of closed candles',()
  assert.equal(chartQuoteFreshness('WS',quote,quote+60000),'FRESH');
  assert.equal(chartQuoteFreshness('REST',quote,asof),'UNKNOWN');
 });
+
+import {restFailureKind,wsRetryDelay,wsCloseKind} from '../live-kline-policy.js';
+test('Transport diagnostics distinguish observable HTTP, unknown network or CORS, timeout and invalid response',()=>{
+ assert.equal(restFailureKind({status:403}),'HTTP_403');
+ assert.equal(restFailureKind({status:429}),'HTTP_429');
+ assert.equal(restFailureKind({stage:'FETCH'}),'NETWORK_OR_CORS_UNKNOWN');
+ assert.equal(restFailureKind({timedOut:true,aborted:true}),'TIMEOUT');
+ assert.equal(restFailureKind({aborted:true}),'ABORTED');
+ assert.equal(restFailureKind({stage:'JSON'}),'INVALID_RESPONSE');
+ assert.equal(restFailureKind({stage:'PAYLOAD'}),'INVALID_RESPONSE');
+ assert.equal(restFailureKind({stage:'NO_CURRENT'}),'NO_CURRENT_CANDLE');
+ assert.equal(restFailureKind({stage:'LOCAL_PROCESSING'}),'LOCAL_PROCESSING_UNKNOWN');
+});
+test('WebSocket reconnect backoff reduces attempts and holds after explicit policy violation',()=>{
+ assert.deepEqual([1,2,3,4,5,6,7].map(n=>wsRetryDelay(n,1006)),[5000,10000,20000,40000,80000,120000,120000]);
+ assert.equal(wsRetryDelay(1,1008),null);
+ assert.equal(wsCloseKind(1006),'ABNORMAL_UNKNOWN');assert.equal(wsCloseKind(1008),'POLICY_VIOLATION');
+ assert.equal(wsCloseKind(1000),'NORMAL');assert.equal(wsCloseKind(null),'UNKNOWN');
+});
