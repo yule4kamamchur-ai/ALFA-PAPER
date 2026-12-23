@@ -1,4 +1,5 @@
-import { readPageData } from "./pages-reader.js?v=20261223-closed-2";
+import { paperSizingView } from "./paper-sizing-display.js?v=20261223-sizing-1";
+import { readPageData } from "./pages-reader.js?v=20261223-sizing-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness } from "./live-kline-policy.js?v=20261223-quote-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -158,47 +159,6 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if (bias === 1) return '<span class="ms-up">↑</span>';
     if (bias === -1) return '<span class="ms-dn">↓</span>';
     return '<span class="ms-flat">↔</span>';
-  }
-
-  function getRiskInputs() {
-    const dep = Math.max(10, Math.min(100, parseFloat($('ms-deposit')?.value || '100') || 100));
-    const riskUsd = Math.max(0.5, Math.min(5, parseFloat($('ms-risk')?.value || '5') || 5));
-    const maxLev = Math.max(1, Math.min(5, Math.floor(parseFloat($('ms-lev')?.value || '5') || 5)));
-    return { dep, riskUsd, maxLev };
-  }
-
-  function calcSizing(entry, stop, tp) {
-    const e = posNum(entry), s = posNum(stop), t = posNum(tp);
-    if (!e || !s || !t) return null;
-    const { dep, riskUsd, maxLev } = getRiskInputs();
-    const slPct = Math.abs(e - s) / e;
-    const tpPct = Math.abs(t - e) / e;
-    if (!Number.isFinite(slPct) || slPct <= 0) return null;
-    const targetRisk = riskUsd;
-    const maxNotional = dep * maxLev;
-    const notional = Math.min(maxNotional, targetRisk / slPct);
-    const effLev = notional / dep;
-    return {
-      notional: notional.toFixed(0),
-      effLev: formatLeverage(effLev),
-      riskUsd: (notional * slPct).toFixed(2),
-      profitUsd: (notional * tpPct).toFixed(2),
-      slPct: (slPct * 100).toFixed(2),
-      tpPct: (tpPct * 100).toFixed(2),
-    };
-  }
-
-  function displayedSizing(item) {
-    if ((item.status === 'IN_TRADE' || item.status === 'READY') && item.sizing) {
-      const a=item.sizing;
-      const nominal=Number(a.position_usdt);
-      const currentBase=Number(latestData?.main_policy?.position_margin_usdt ?? latestData?.portfolio?.position_margin_usdt);
-      const oldBase=Number(a.deposit_usdt);
-      const allocation=item.main_profile==='V168_PROFIT_5_7'&&Number.isFinite(currentBase)&&currentBase>0?Math.min(currentBase,oldBase):oldBase;
-      const actualEff=Number.isFinite(allocation)&&allocation>0&&Number.isFinite(nominal)&&nominal>0?nominal/allocation:Number(a.effective_leverage);
-      return {allocation,oldAllocation:oldBase,notional:Number(a.position_usdt || 0).toFixed(2),marginUsd:a.v168_margin_usd!=null?Number(a.v168_margin_usd).toFixed(2):null,effLev:Number.isFinite(actualEff)&&actualEff>0?formatLeverage(actualEff):null,riskUsd:Number(a.portfolio_reserved_risk_usd ?? a.risk_usd ?? 0).toFixed(2),profitUsd:Number(a.v168_net_tp_usd ?? a.target_profit_usd ?? 0).toFixed(2),netTarget:a.v168_net_tp_usd!=null,contractLev:a.v168_leverage!=null?formatLeverage(a.v168_leverage):null,slPct:Number(a.sl_pct || 0).toFixed(2),tpPct:Number(a.tp_pct || 0).toFixed(2)};
-    }
-    return calcSizing(item.entry,item.stop,item.tp);
   }
 
   function statusClass(status) {
@@ -882,7 +842,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       return;
     }
     const price = (quoteFresh(livePriceTs[item.symbol]) ? posNum(livePrices[item.symbol]) : null) ?? item.price;
-    const sz = decision.showLevels ? displayedSizing(item) : null;
+    const sz = decision.showLevels ? paperSizingView(item,latestData?.main_policy,latestData?.portfolio) : null;
     const sideCls = item.side === 1 ? 'ms-side-long' : item.side === -1 ? 'ms-side-short' : 'ms-side-flat';
     function buildActionBannerHtml(obj) {
       if (!obj) return '';
@@ -934,14 +894,14 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div class="ms-lvl"><small>ВХІД</small><strong>${fmtPrice(item.entry, item.tick)}</strong></div>
         <div class="ms-lvl"><small>СТОП-ЛОСС${Number(item.v168_locked_profit_usd)>0 ? ' (ПРИБУТОК)' : item.be_armed ? ' (ПЕРЕНЕСЕНО)' : item.stale_tightened ? ' (ТАЙМ-СТОП)' : ''}</small><strong class="${item.be_armed ? 'ms-up' : 'ms-dn'}">${fmtPrice(item.stop, item.tick)}</strong></div>
         <div class="ms-lvl"><small>${item.v171_runner ? (item.v1713_runner_state?.initial_target_reached ? 'ПЕРШИЙ ОРІЄНТИР ✓' : 'ПЕРШИЙ ОРІЄНТИР') : tp1Txt ? 'TP2 · ' + tp1Txt : 'ТЕЙК-ПРОФІТ'}</small><strong class="ms-up">${fmtPrice(item.tp, item.tick)}</strong></div>
-        <div class="ms-lvl ms-rr"><small>R:R</small><strong>${item.rr != null && Number.isFinite(Number(item.rr)) ? Number(item.rr).toFixed(2) : '—'}</strong></div>
+        <div class="ms-lvl ms-rr"><small>R:R ЧИСТИЙ</small><strong>${sz?.netRR??'—'}</strong><small>Геометричний (до витрат): ${sz?.grossRR??'—'}</small></div>
       </div>` : ''}
       ${sz ? `
       <div class="ms-sizing-bar">
-        <div${sz.marginUsd!=null?` title="Маржа ${escapeHtml(sz.marginUsd)} USDT"`:''}><small>ПОЗИЦІЯ</small><strong>${sz.notional} USDT</strong></div>
-        <div${sz.contractLev?` title="Контрактне плече: ${escapeHtml(String(sz.contractLev))}×"`: ''}><small>ЕФ. ПЛЕЧЕ${sz.allocation>0?' / '+Number(sz.allocation).toFixed(0)+' USDT':''}</small><strong>${sz.effLev!=null?sz.effLev+'×':'—'}</strong>${sz.marginUsd!=null?`<small>Маржа: ${sz.marginUsd} USDT · ${sz.contractLev?'контракт '+sz.contractLev+'×':''}</small>`:''}</div>
-        <div><small>${sz.netTarget?'ПОЧ. РИЗИК З ВИТРАТАМИ':'ПОЧАТКОВИЙ РИЗИК'}</small><strong class="ms-dn">−${sz.riskUsd} USDT</strong></div>
-        <div><small>${sz.netTarget?'ЧИСТИЙ ПОТЕНЦІАЛ TP':'ВАЛОВИЙ TP'}</small><strong class="ms-up">+${sz.profitUsd} USDT</strong></div>
+        <div><small>НОМІНАЛ PAPER</small><strong>${sz.nominal}</strong><small>Контракти: ${sz.contracts}</small></div>
+        <div><small>КОНТРАКТНЕ ПЛЕЧЕ (PAPER)</small><strong>${sz.leverage}</strong><small>Чиста маржа: ${sz.margin}</small><small>Поч. маржа + резерв витрат: ${sz.reservedMargin}</small><small>Вільна маржа до входу: ${sz.admissionFreeCollateral} · стеля до входу: ${sz.admissionCeiling}</small>${sz.newPolicy?`<small>Поточна стеля політики: ${sz.policyMarginCeiling} (не виділена маржа)</small>`:''}</div>
+        <div><small>ПОЧ. ПЛАНОВИЙ ЗБИТОК З ВИТРАТАМИ</small><strong class="ms-dn">${sz.plannedLoss}</strong><small>Валовий SL: ${sz.grossLoss} · витрати SL: ${sz.lossCost}</small><small>Ризик портфеля (знімок): ${sz.currentPortfolioRisk} / ${sz.portfolioRiskLimit}</small></div>
+        <div><small>ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP</small><strong class="ms-up">${sz.netTp}</strong><small>Валовий TP: ${sz.grossTp} · витрати TP: ${sz.tpCost}</small>${sz.newPolicy?`<small>Поточний мін. чистий TP: ${sz.policyMinTP} · R:R: ${sz.policyMinRR}</small>`:''}<small>— означає: немає підтверджених даних</small></div>
       </div>` : ''}
     `;
   }
