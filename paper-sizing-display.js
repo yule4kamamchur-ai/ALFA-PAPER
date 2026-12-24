@@ -30,6 +30,8 @@ export function paperSizingView(item,policy={},portfolio={}){
     newPolicy,
     policyMarginCeiling:newPolicy?money(policy?.position_margin_usdt):'—',
     policyMinTP:money(policy?.actual_min_net_tp_usd),
-    policyMinRR:ratio(policy?.actual_min_net_rr)
+    policyMinRR:policy?.actual_min_net_rr===null?'без фіксованого мінімуму':ratio(policy?.actual_min_net_rr),
+    policyMinGrossRR:ratio(policy?.actual_min_gross_rr),
+    policyMaxNetRR:ratio(policy?.actual_max_net_rr)
   };
 }

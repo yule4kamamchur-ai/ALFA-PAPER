@@ -20,6 +20,17 @@ test('Native adaptive sizing differentiates reserve, costs, net RR and venue lev
   assert.equal(y.policyMarginCeiling,'100.00 USDT');assert.equal(y.policyMinTP,'10.00 USDT');assert.equal(y.policyMinRR,'1.93');
 });
 
+test('Primary policy is source-driven: cap updates, explicit null is not missing',()=>{
+  const base={allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1',actual_min_net_tp_usd:10,actual_min_net_rr:null,actual_min_gross_rr:2};
+  for(const cap of [2.5,5,4.75]){
+    const v=paperSizingView(null,{...base,actual_max_net_rr:cap});
+    assert.equal(v.policyMinTP,'10.00 USDT');assert.equal(v.policyMinRR,'без фіксованого мінімуму');
+    assert.equal(v.policyMinGrossRR,'2.00');assert.equal(v.policyMaxNetRR,cap.toFixed(2));
+  }
+  const missing=paperSizingView(null,{});
+  for(const k of ['policyMinRR','policyMinGrossRR','policyMaxNetRR'])assert.equal(missing[k],'—');
+});
+
 test('Legacy and missing amounts never become zero or pretend estimated leverage/net RR is native',()=>{
   const old=paperSizingView({rr:6.85,sizing:{position_usdt:74.11,contracts:96,effective_leverage:2.45,risk_usd:1.29,
     portfolio_reserved_risk_usd:1.44,v168_net_tp_usd:10.42,target_profit_usd:10.58,v168_margin_usd:14.82}}, {}, {});
@@ -40,7 +51,7 @@ test('Native projection preserves sizing and policy without disclosing unrelated
   const rec={symbol:'LINK_USDT',side:1,phase:'OPEN',opened_ts:now-60000,entry:7.72,stop:7.58,tp:8.12,status:'IN_TRADE',sizing};
   const raw={alfa_runtime:{project:'ALFA',mode:'PAPER',schema:1},main_summary:{mode:'PAPER_SEPARATE_ACCOUNT',asof_ts:now,started_ts:now-86400000,initial_deposit:100},updated_ts:now,
     main_status:'OK',exchange:'MEXC',main_profile:'V168_PROFIT_5_7',manual_control:{mode:'DISABLED'},health:{status:'OK',fresh_quotes:1,fresh_analysis_count:1},
-    main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1',position_margin_usdt:100,actual_min_net_tp_usd:10,actual_min_net_rr:1.93,collateral_slots:null,secret:'never_expose'},
+    main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1',position_margin_usdt:100,actual_min_net_tp_usd:10,actual_min_net_rr:null,actual_min_gross_rr:2,actual_max_net_rr:5,collateral_slots:null,secret:'never_expose'},
     portfolio:{used_risk_usd:0,risk_usd:15,used_notional_usd:150,notional_usd:500},instruments:[rec],cm_slot:{active_positions:[rec],active:rec}};
   const p=projectAtlasData(raw,{project:'ALFA',mode:'PAPER',schema_version:1});
   for(const k of Object.keys(sizing).filter(k=>k!=='secret')){
