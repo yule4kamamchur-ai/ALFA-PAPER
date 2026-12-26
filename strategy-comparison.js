@@ -1,5 +1,14 @@
 /* Read-only, aggregate-only Atlas comparison. Never derive fills from signals. */
-const groups = ['adaptive_paper','legacy_shadow'];
+const requiredGroups = ['adaptive_paper','legacy_shadow'];
+const groups = ['adaptive_paper','legacy_paper','legacy_shadow'];
+// Explicit native route enum at the paired producer's build; arbitrary raw keys
+// (including prototype names, event IDs or private strings) are never projected.
+const routes = new Set(['ST_M15_CONTROL','RETEST_12','MEMORY_RETEST','LIQUIDITY_SWEEP',
+  'ST_M1_SHORT_PULLBACK','ST_M5_STRUCTURE','EARLY_TREND_M1','ST_LIMIT_RETEST',
+  'SMC_ORDER_BLOCK','SMC_FVG','SMC_ACCUMULATION','SMC_SWEEP_MSS','LOCAL_M5_BOS',
+  'LOCAL_M1_IGNITION','LOCAL_M5_CONTINUATION','R24_PULLBACK_CONTINUATION',
+  'R24_FRESH_BASE_CONTINUATION','R24_MOMENTUM_NO_PULLBACK_CONTINUATION',
+  'R24_TREND_IGNITION','UNKNOWN']);
 const kinds = ['MARKET','LIMIT'];
 const counts = ['orders','filled','unfilled','closed','wins'];
 const metrics = [...counts,'fill_pct','win_pct','net_usdt','net_r','profit_factor',
@@ -29,19 +38,43 @@ function cohort(x,kind){
        x.avg_win_usdt!==null||x.avg_loss_usdt!==null||x.realized_mdd_usdt!==null)))return unknown();
   return {status:'OBSERVED_RETAINED',...Object.fromEntries(metrics.map(k=>[k,x[k]]))};
 }
+function routeMetrics(raw,parent,kind){
+  if(parent.status!=='OBSERVED_RETAINED'||!object(raw))return null;
+  const keys=Object.keys(raw);
+  if(keys.length>routes.size||!keys.every(k=>routes.has(k)))return null;
+  const out=Object.fromEntries(keys.sort().map(k=>[k,cohort(raw[k],kind)]));
+  const rows=Object.values(out);
+  // Routes form a partition of unique admitted orders. If coverage or
+  // identity is incomplete, don't imply there is a complete route breakdown.
+  if(!rows.every(r=>r.status==='OBSERVED_RETAINED')||
+     !counts.every(k=>rows.reduce((sum,r)=>sum+r[k],0)===parent[k])||
+     Math.abs(rows.reduce((sum,r)=>sum+r.net_usdt,0)-parent.net_usdt)>0.0001*(rows.length+1))
+    return null;
+  if(parent.net_r!==null&&(!rows.every(r=>finite(r.net_r))||
+     Math.abs(rows.reduce((sum,r)=>sum+r.net_r,0)-parent.net_r)>0.0001*(rows.length+1)))
+    return null;
+  return out;
+}
+function groupCohort(raw,kind){
+  const parent=cohort(raw,kind);
+  return {...parent,by_route:routeMetrics(raw?.by_route,parent,kind)};
+}
 export function projectStrategyComparison(raw,asof){
   if(!object(raw)||raw.status!=='PAIRED'||raw.stats_version!==2||
      raw.window!=='RETAINED_SINCE_SWITCH'||raw.shadow_policy!=='A'||raw.same_feed!==true||
      raw.drawdown_basis!=='REALIZED_CLOSED_TIMESTAMP_BATCH'||
      !clock(asof)||raw.asof_ms!==asof||!clock(raw.since_ms)||raw.since_ms>asof||
      !count(raw.paired_cycles)||raw.paired_cycles<1||
-     !groups.every(g=>typeof raw[g+'_retention_limited']==='boolean'))return null;
+     !requiredGroups.every(g=>typeof raw[g+'_retention_limited']==='boolean'))return null;
   const projected={status:'PAIRED',stats_version:2,window:'RETAINED_SINCE_SWITCH',
     drawdown_basis:'REALIZED_CLOSED_TIMESTAMP_BATCH',shadow_policy:'A',same_feed:true,
     asof_ms:asof,since_ms:raw.since_ms,paired_cycles:raw.paired_cycles};
   for(const g of groups){
-    projected[g+'_retention_limited']=raw[g+'_retention_limited'];
-    projected[g]=Object.fromEntries(kinds.map(k=>[k,cohort(raw[g]?.[k],k)]));
+    // Legacy PAPER is optional on pre-coexistence v2 snapshots. Absence
+    // must be UNKNOWN, not a fabricated zero-trade cohort.
+    const evidence=typeof raw[g+'_retention_limited']==='boolean';
+    projected[g+'_retention_limited']=evidence?raw[g+'_retention_limited']:null;
+    projected[g]=Object.fromEntries(kinds.map(k=>[k,groupCohort(evidence?raw[g]?.[k]:null,k)]));
   }
   return projected;
 }
@@ -65,7 +98,7 @@ export function renderStrategyComparison(raw,asof,doc=document){
   const meta=doc.getElementById('ms-strategy-comparison-meta');
   if(meta)meta.textContent=c
     ? 'Зіставні цикли: '+c.paired_cycles+' · від '+new Date(c.since_ms).toLocaleString('uk-UA',{timeZone:'Europe/Kyiv'})+
-      ' (Київ) · збережені заявки після перемикання; Legacy Shadow — лише модель, без капіталу PAPER. Просадка за закритими угодами, не поточна equity.'
+      ' (Київ) · збережені заявки після перемикання; Adaptive PAPER і Legacy PAPER — окремі фактичні симуляції в спільному PAPER, Legacy Shadow — лише модель, без капіталу PAPER. Просадка за закритими угодами, не поточна equity.'
     : 'UNKNOWN · немає перевіреного зіставного зрізу нового формату.';
   for(const g of groups)for(const k of kinds){
     const root=doc.getElementById('ms-comparison-'+g+'-'+k.toLowerCase());
@@ -78,6 +111,13 @@ export function renderStrategyComparison(raw,asof,doc=document){
     for(const [key,label] of labels){
       const node=root.querySelector('[data-metric="'+key+'"]');
       if(node)node.textContent=label+': '+value(key,m?.[key]);
+    }
+    const routesNode=root.querySelector('[data-comparison-routes]');
+    if(routesNode){
+      const byRoute=m?.by_route;
+      routesNode.textContent=byRoute===null||!object(byRoute)?'Маршрути: UNKNOWN'
+        :Object.keys(byRoute).length===0?'Маршрути: немає заявок'
+        :Object.entries(byRoute).map(([route,r])=>route+' · '+labels.map(([key,label])=>label+': '+value(key,r[key])).join(' · ')).join('\n');
     }
   }
 }

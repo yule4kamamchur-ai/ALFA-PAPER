@@ -1,4 +1,4 @@
-import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-1';
+import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
 const alfaAtlasProjection = (() => {
   const coins = new Set(["SOL_USDT","LINK_USDT","LTC_USDT","APT_USDT","ORDI_USDT","SUI_USDT","NEAR_USDT"]);
