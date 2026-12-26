@@ -1,3 +1,4 @@
+import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-1';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
 const alfaAtlasProjection = (() => {
   const coins = new Set(["SOL_USDT","LINK_USDT","LTC_USDT","APT_USDT","ORDI_USDT","SUI_USDT","NEAR_USDT"]);
@@ -185,6 +186,7 @@ const alfaAtlasProjection = (() => {
       ...(typeof n(m.scan_mdd_usdt)==="number"&&m.scan_mdd_usdt>=0?{scan_mdd_usdt:m.scan_mdd_usdt}:{}),
       ...bs(m,"allow_new quiet_hours_active weekly_full over_cap"),
       ...ss(m,"quiet_hours_window strategy_version risk_policy selection_policy potential_policy"),
+      strategy_comparison:projectStrategyComparison(m.strategy_comparison,asof),
       asset_stats:Object.fromEntries(Object.entries(obj(m.asset_stats)).filter(([s])=>symbol(s)).map(([s,x])=>[s,{...ns(x,"trades wins net_usd wr_pct pf"),...bs(x,"active complete")}]))};
     const btc={...ns(data.btc_macro,"price side bias_1h bias_15m vwap"),...ks(data.btc_macro,"state"),
       ...ss(data.btc_macro,"label_ua"),pressure:pressure(data.btc_macro?.pressure)};
