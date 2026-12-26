@@ -1,7 +1,15 @@
 import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
-const alfaAtlasProjection = (() => {
-  const coins = new Set(["SOL_USDT","LINK_USDT","LTC_USDT","APT_USDT","ORDI_USDT","SUI_USDT","NEAR_USDT"]);
+export const MAX_PAIRS = 30;
+export const isPaperSymbol = s => typeof s==="string" && s!=="BTC_USDT" && /^[A-Z0-9]{2,18}_USDT$/.test(s);
+// Historical records can outlive membership. Never take subscriptions from the radar.
+const historical = ["SOL_USDT","LINK_USDT","LTC_USDT","APT_USDT","ORDI_USDT","SUI_USDT","NEAR_USDT",
+                    "ETH_USDT","XRP_USDT","DOGE_USDT","BNB_USDT","AVAX_USDT"];
+function alfaAtlasProjection(snapshot) {
+  const roster=snapshot?.universe?.active_symbols;
+  if(roster!==undefined && (!Array.isArray(roster)||!roster.length||roster.length>MAX_PAIRS||
+      !roster.every(isPaperSymbol)||new Set(roster).size!==roster.length))throw Error("invalid_alfa_universe");
+  const coins=new Set([...historical,...(roster||[])]);
   const obj = x => x && typeof x === "object" && !Array.isArray(x) ? x : {};
   const own = (x,k) => Object.hasOwn(x,k) ? x[k] : undefined;
   const row = (x, names, conv) => {
@@ -118,7 +126,7 @@ const alfaAtlasProjection = (() => {
     const x=obj(raw);
     const candidates=Array.isArray(x.active_positions)?x.active_positions:[x.active];
     const bySymbol=new Map();
-    for(const y of candidates.slice(0,14)){const a=position(y,asof);if(a&&!bySymbol.has(a.symbol))bySymbol.set(a.symbol,a);}
+    for(const y of candidates.slice(0,MAX_PAIRS)){const a=position(y,asof);if(a&&!bySymbol.has(a.symbol))bySymbol.set(a.symbol,a);}
     const all=[...bySymbol.values()];
     const primary=position(x.active,asof);
     const fn=z=>({...ns(z,"trades wins losses net_r net_usd"),...ss(z,"day")});
@@ -170,11 +178,18 @@ const alfaAtlasProjection = (() => {
     }
     const slots=Object.fromEntries(["oil_slot","cm_slot","metal_slot"].map(z=>[z,slot(data[z],asof)]));
     const bySymbol=new Map(Object.values(slots).flatMap(s=>s.active_positions).map(x=>[x.symbol,x]));
-    const instruments=[], used=new Set();
-    for(const x of list(data.instruments).slice(0,30)){
-      const y=instrument(x,asof,bySymbol);if(y&&!used.has(y.symbol)){used.add(y.symbol);instruments.push(y);}
+    const byPair=new Map();
+    for(const x of list(data.instruments).slice(0,MAX_PAIRS)){
+      const y=instrument(x,asof,bySymbol);
+      if(y&&!byPair.has(y.symbol))byPair.set(y.symbol,y);
     }
-    if(!instruments.length)throw new Error("no_alfa_assets");
+    // Legacy snapshots have no universe. Modern snapshots define membership and ordering.
+    const activeSymbols=roster ? [...roster] : [...byPair.keys()];
+    if(!activeSymbols.some(s=>byPair.has(s)))throw new Error("no_alfa_assets");
+    const used=new Set(activeSymbols);
+    const instruments=activeSymbols.map(symbol=>byPair.get(symbol)??instrument({
+      symbol,status:"STALE",quote_valid:false,analysis_fresh:false,reason_ua:"Немає даних сканера"
+    },asof,bySymbol));
     const started=ts(m.started_ts)&&m.started_ts<=asof?m.started_ts:undefined;
     const closeMap=new Map();
     for(const x of list(data.closed_history).slice(0,120)){
@@ -187,7 +202,10 @@ const alfaAtlasProjection = (() => {
       ...bs(m,"allow_new quiet_hours_active weekly_full over_cap"),
       ...ss(m,"quiet_hours_window strategy_version risk_policy selection_policy potential_policy"),
       strategy_comparison:projectStrategyComparison(m.strategy_comparison,asof),
-      asset_stats:Object.fromEntries(Object.entries(obj(m.asset_stats)).filter(([s])=>symbol(s)).map(([s,x])=>[s,{...ns(x,"trades wins net_usd wr_pct pf"),...bs(x,"active complete")}]))};
+      asset_stats:Object.fromEntries(activeSymbols.map(s=>{
+        const x=obj(m.asset_stats)[s];
+        return [s,{...ns(x,"trades wins net_usd wr_pct pf"),...bs(x,"complete"),active:true}];
+      }))};
     const btc={...ns(data.btc_macro,"price side bias_1h bias_15m vwap"),...ks(data.btc_macro,"state"),
       ...ss(data.btc_macro,"label_ua"),pressure:pressure(data.btc_macro?.pressure)};
     const stats=Object.fromEntries(["MANUAL","BOT"].map(k=>[k,ns(data.close_origin_stats?.[k],"trades wins net_usd")]).filter(([,v])=>Object.keys(v).length));
@@ -199,7 +217,7 @@ const alfaAtlasProjection = (() => {
       main_policy:{...ns(data.main_policy,policyKeys),...bs(data.main_policy,"strict_risk"),...ks(data.main_policy,"sizing_policy allocation_mode")},
       main_summary,portfolio:{...ns(data.portfolio,sumKeys+" used_risk_usd risk_usd used_notional_usd notional_usd"),...ks(data.portfolio,"status")},
       btc_macro:btc,top_pick:used.has(data.top_pick?.symbol)?{symbol:data.top_pick.symbol}:null,
-      instruments,...slots,closed_history:closed,history_complete:!!started&&count(m.trades)===closed.length&&closed.length===list(data.closed_history).length,
+      universe:{active_symbols:activeSymbols},instruments,...slots,closed_history:closed,history_complete:!!started&&count(m.trades)===closed.length&&closed.length===list(data.closed_history).length,
       quarantine_monitor:qmon(data.quarantine_monitor,asof),notification_center:notices(data.notification_center,asof,started),
       close_origin_stats:stats,manual_control:{mode:"DISABLED"}};
   }
@@ -219,7 +237,7 @@ const alfaAtlasProjection = (() => {
       revision:atlas.updated_ts,active,closed};
   }
   return {project,events};
-})();
+}
 
-export function projectAtlasData(raw,core) { return alfaAtlasProjection.project(raw,core); }
-export function projectAtlasEvents(atlas) { return alfaAtlasProjection.events(atlas); }
+export function projectAtlasData(raw,core) { return alfaAtlasProjection(raw).project(raw,core); }
+export function projectAtlasEvents(atlas) { return alfaAtlasProjection(atlas).events(atlas); }

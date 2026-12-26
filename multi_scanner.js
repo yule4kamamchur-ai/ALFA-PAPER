@@ -1,6 +1,7 @@
 import { renderStrategyComparison } from './strategy-comparison.js?v=20261226-comparison-2';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261226-comparison-2";
+import { readPageData } from "./pages-reader.js?v=20261226-universe-1";
+import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261226-universe-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -11,7 +12,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   let snapshotSource = '';
   let fetchDetails = '';
   const snapshotClock = d => Math.max(Number(d?.updated_ts || 0), Number(d?.last_attempt_ts || 0));
-  const SYMBOLS = ['SOL_USDT', 'LINK_USDT', 'LTC_USDT', 'APT_USDT', 'ORDI_USDT', 'SUI_USDT', 'NEAR_USDT', 'BTC_USDT'];
+  const subscriptions = new Set();
   let latestData = null;
   let scannerFetchError = false;
 
@@ -24,13 +25,13 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   // Contract of the sanitized v6 Atlas response, not the raw scanner JSON.
   const atlasRecord = x => x !== null && typeof x==='object' && !Array.isArray(x);
   const atlasText = x => typeof x==='string' && x.length<=512 && !/[<>&"'\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(x);
-  const atlasSymbol = x => typeof x==='string' && x!=='BTC_USDT' && SYMBOLS.includes(x);
+  const atlasSymbol = isPaperSymbol;
   const atlasList = (x,n,check) => Array.isArray(x) && x.length<=n && x.every(check);
   const atlasArrayIf = (x,n,check) => x===undefined || atlasList(x,n,check);
   const atlasObjectIf = x => x===undefined || atlasRecord(x);
-  const atlasTop = new Set(('project mode schema_version exchange main_profile main_status updated_ts scan_started_ts last_attempt_ts updated_kyiv paper_started_ts version health defaults main_policy main_summary portfolio btc_macro top_pick instruments oil_slot cm_slot metal_slot closed_history history_complete quarantine_monitor notification_center close_origin_stats manual_control errors').split(' '));
+  const atlasTop = new Set(('project mode schema_version exchange main_profile main_status updated_ts scan_started_ts last_attempt_ts updated_kyiv paper_started_ts version health defaults main_policy main_summary portfolio btc_macro top_pick universe instruments oil_slot cm_slot metal_slot closed_history history_complete quarantine_monitor notification_center close_origin_stats manual_control errors').split(' '));
   function boundedAtlasTree(root) {
-    let left=40_000;
+    let left=10_000 + 2_700 * MAX_PAIRS;
     function visit(x,depth) {
       if(--left<0||depth>10)return false;
       if(x===null||typeof x==='boolean')return true;
@@ -55,7 +56,10 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if(!['defaults','main_policy','portfolio','btc_macro','quarantine_monitor','notification_center','close_origin_stats','manual_control'].every(k=>atlasRecord(data[k])))return false;
     if(!atlasRecord(data.main_summary.asset_stats)||!Object.entries(data.main_summary.asset_stats).every(([k,v])=>atlasSymbol(k)&&atlasRecord(v)))return false;
     if(!(data.top_pick===null||(atlasRecord(data.top_pick)&&atlasSymbol(data.top_pick.symbol))))return false;
-    if(!atlasList(data.instruments,7,x=>atlasRecord(x)&&atlasSymbol(x.symbol)&&
+    const roster=data.universe?.active_symbols;
+    if(!atlasList(roster,MAX_PAIRS,atlasSymbol)||roster.length!==data.instruments.length||
+       !roster.every((s,i)=>s===data.instruments[i]?.symbol))return false;
+    if(!atlasList(data.instruments,MAX_PAIRS,x=>atlasRecord(x)&&atlasSymbol(x.symbol)&&
       ['IN_TRADE','READY','WATCH','WAIT','LOCKED','BLOCKED','STALE'].includes(x.status)&&strings(x.rejection_codes,24)&&
       nested.every(k=>atlasObjectIf(x[k]))&&atlasList(x.chart_candles_1m,100,y=>candle(y,60))&&
       atlasList(x.candles_5m,80,y=>candle(y,300))&&atlasList(x.candles_15m,80,y=>candle(y,900))&&
@@ -64,7 +68,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     for(const k of ['oil_slot','cm_slot','metal_slot']){
       const s=data[k];
       if(!atlasRecord(s)||!atlasRecord(s.daily)||!atlasRecord(s.daily_all)||!records(s.history,120)||
-        !symbolRecords(s.active_positions,7)||!(s.active===null||(atlasRecord(s.active)&&atlasSymbol(s.active.symbol))))return false;
+        !symbolRecords(s.active_positions,MAX_PAIRS)||!(s.active===null||(atlasRecord(s.active)&&atlasSymbol(s.active.symbol))))return false;
       if(![...s.active_positions,...(s.active?[s.active]:[])].every(x=>nested.every(k=>atlasObjectIf(x[k]))))return false;
     }
     const q=data.quarantine_monitor,j=data.notification_center;
@@ -74,7 +78,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   }
   function validHintRows(index){
     const row=x=>atlasRecord(x)&&atlasSymbol(x.symbol)&&typeof x.trade_id==='string'&&atlasText(x.trade_id);
-    return atlasList(index.active,7,row)&&atlasList(index.closed,16,row);
+    return atlasList(index.active,MAX_PAIRS,row)&&atlasList(index.closed,16,row);
   }
 
   function confirmFullGeneration(data, shown, target, now) {
@@ -508,7 +512,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     finally{clearTimeout(timer);feed.loading=false;liveRestLoading=false;feed.controller=null;if(feed===currentFeed())refreshChartNote();}
   }
   function syncKlineSubscription(force=false){
-    const wanted=(SYMBOLS.includes(selectedSymbol)||(latestData?.instruments||[]).some(r=>r.symbol===selectedSymbol&&r.status==='IN_TRADE'))&&KLINE_TF[selectedTf];
+    const wanted=latestData?.universe?.active_symbols.includes(selectedSymbol)&&KLINE_TF[selectedTf];
     const key=wanted?feedKey(selectedSymbol,selectedTf):'';
     if(klineSubscription&&(klineSubscription.key!==key||force)){
       if(ws?.readyState===1&&!force)ws.send(JSON.stringify({method:'unsub.kline',param:{symbol:klineSubscription.symbol}}));
@@ -963,7 +967,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       const ready = list.filter(i=>i.status==='READY' && decisions.get(i.symbol).actionable).length;
       const open = list.filter(i=>i.status==='IN_TRADE' && i.phase!=='PENDING_LIMIT').length;
       const pending = list.filter(i=>i.status==='IN_TRADE' && i.phase==='PENDING_LIMIT').length;
-      summary.textContent = `${ready?'Готових входів: '+ready:'Готових входів немає'} · В угоді: ${open}${pending?' · Ліміток: '+pending:''}`;
+      summary.textContent = `Активних пар: ${list.length} · ${ready?'Готових входів: '+ready:'Готових входів немає'} · В угоді: ${open}${pending?' · Ліміток: '+pending:''}`;
     }
     tbody.innerHTML = list.map((item) => {
       const price = (quoteFresh(livePriceTs[item.symbol]) ? posNum(livePrices[item.symbol]) : null) ?? item.price;
@@ -1098,7 +1102,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       const pending = newestEventGeneration>committedGeneration(data);
       const statusLabel = pending ? '⚠ ПОВНИЙ ЗРІЗ ЩЕ НЕ ОНОВИВСЯ' : denied ? '⚠ MEXC: ВІДМОВА API' : health.status === 'FAILED_DATA' ? '⚠ MEXC: НЕМАЄ ДАНИХ' : stale ? '⚠ ЗАСТАРІЛИЙ АНАЛІЗ' : health.status === 'DEGRADED' ? '⚠ ЧАСТКОВІ ДАНІ' : 'Аналіз';
       const perf = health.timings && Number.isFinite(health.timings.scan_s) ? ` · аналіз ${health.timings.scan_s.toFixed(1)} с` : '';
-      updEl.textContent = `${statusLabel}: ${data.updated_kyiv || '—'} Київ · ${ageTag} · цикл ${interval/60} хв${perf}${health.errors ? ' · помилок '+health.errors : ''}${Number.isInteger(health.fresh_quotes) ? ' · REST сканера '+health.fresh_quotes+'/'+(health.expected_assets||health.assets||9) : ''}${scannerFetchError ? ' · помилка завантаження' : ''}${attempt}${sourceTag}${liveTag}`;
+      updEl.textContent = `${statusLabel}: ${data.updated_kyiv || '—'} Київ · ${ageTag} · цикл ${interval/60} хв${perf}${health.errors ? ' · помилок '+health.errors : ''}${Number.isInteger(health.fresh_quotes) ? ' · REST сканера '+health.fresh_quotes+'/'+data.universe.active_symbols.length : ''}${scannerFetchError ? ' · помилка завантаження' : ''}${attempt}${sourceTag}${liveTag}`;
       updEl.classList.toggle('ms-dn',stale||pending);
       const delivery=deliveryMetrics?.revision===snapshotClock(data)?deliveryMetrics:null;
       const storage=data.system_storage?.archive_health;
@@ -1153,6 +1157,21 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     wsRetryAt=Date.now()+delay;
     wsRetryTimer=setTimeout(()=>{wsRetryTimer=null;wsRetryAt=0;connectMexcWebSocket();},delay);
   }
+  function syncTickerSubscriptions(){
+    if(ws?.readyState!==1)return;
+    const wanted=new Set(['BTC_USDT',...(latestData?.universe?.active_symbols||[])]);
+    try {
+      for(const symbol of subscriptions)if(!wanted.has(symbol)){
+        ws.send(JSON.stringify({method:'unsub.ticker',param:{symbol},gzip:false}));
+        subscriptions.delete(symbol);
+        delete livePrices[symbol];delete livePriceTs[symbol];delete liveChanges[symbol];
+      }
+      for(const symbol of wanted)if(!subscriptions.has(symbol)){
+        ws.send(JSON.stringify({method:'sub.ticker',param:{symbol},gzip:false}));
+        subscriptions.add(symbol);
+      }
+    } catch { ws.close(); }
+  }
   function connectMexcWebSocket() {
     if (typeof window.WebSocket === 'undefined'||wsRetryTimer!==null||wsPolicyHold) return;
     try {
@@ -1161,9 +1180,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       ws.onopen = () => {
         if(ws!==socket)return;
         wsLastMessage=Date.now();
-        [...new Set([...SYMBOLS,...(latestData?.instruments||[]).filter(r=>r.status==='IN_TRADE').map(r=>r.symbol)])].forEach((sym) => {
-          ws.send(JSON.stringify({ method: 'sub.ticker', param: { symbol: sym }, gzip:false }));
-        });
+        subscriptions.clear();
+        syncTickerSubscriptions();
         syncKlineSubscription(true);
         if (latestData) renderMeta(latestData);
         if (wsPingTimer) clearInterval(wsPingTimer);
@@ -1178,7 +1196,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
           if(ws!==socket)return;
           const msg=decodeMexcFrame(ev.data);if(!msg)return;wsLastMessage=Date.now();
           if(msg.channel==='push.kline'){receiveKline(msg);return;}
-          if (msg.channel === 'push.ticker' && msg.data && SYMBOLS.includes(msg.symbol)) {
+          if (msg.channel === 'push.ticker' && msg.data && subscriptions.has(msg.symbol)) {
             const rawStamp=Number(msg.data.timestamp||msg.ts);
             const stamp=rawStamp>0&&rawStamp<10000000000?rawStamp*1000:rawStamp;
             if(!validServerStamp(stamp)||!validServerStamp(Number(msg.ts)||stamp)||stamp<=(livePriceTs[msg.symbol]||0))return;
@@ -1880,7 +1898,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       const archiveView=historyPeriodFilter==='ALL'||now<assistantHistoryStart;
       if(assets.parentElement)assets.parentElement.hidden=!archiveView;
       const stats=archiveView?(latestData?.main_summary?.asset_stats||{}):{};
-      assets.innerHTML=Object.entries(stats).map(([sym,a])=>`<div class="ms-hkpi"><small>${escapeHtml(sym.replace('_USDT',''))}${a.active?'':' · Архів'}</small><strong class="${a.net_usd>0?'ms-up':a.net_usd<0?'ms-dn':''}">${fmtSigned(Number(a.net_usd)||0)} USDT</strong><small>${a.trades} уг. · WR ${a.wr_pct==null?'—':Number(a.wr_pct).toFixed(1)+'%'} · PF ${a.pf==null?'—':Number(a.pf).toFixed(2)}</small></div>`).join('');
+      assets.innerHTML=Object.entries(stats).map(([sym,a])=>`<div class="ms-hkpi"><small>${escapeHtml(sym.replace('_USDT',''))}${a.active?'':' · Архів'}</small><strong class="${a.net_usd>0?'ms-up':a.net_usd<0?'ms-dn':''}">${Number.isFinite(a.net_usd)?fmtSigned(a.net_usd)+' USDT':'—'}</strong><small>${a.trades??'—'} уг. · WR ${a.wr_pct==null?'—':Number(a.wr_pct).toFixed(1)+'%'} · PF ${a.pf==null?'—':Number(a.pf).toFixed(2)}</small></div>`).join('');
       if(Object.values(stats).some(a=>!a.complete))assets.insertAdjacentHTML('beforeend','<small>Частина старих архівних результатів не розподілена за активами.</small>');
     }
     if (historySlotFilter !== 'ALL') {
@@ -2315,7 +2333,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         if(verdict==='new'){
           const receivedAt=Date.now(),ready=Number(data.dashboard_delivery?.state_ready_ts||0);
           const metrics={readSource:response.headers.get('X-Alfa-Read-Source'),revision:snapshotClock(data),downloadMs:Math.max(0,receivedAt-requestedAt),readyAgeMs:ready>0&&receivedAt>=ready?receivedAt-ready:null,telegramDeltaMs:Number(data.dashboard_delivery?.telegram_api_done_ts)>0?receivedAt-Number(data.dashboard_delivery.telegram_api_done_ts):null,indexToStateMs:eventSeen?.revision===snapshotClock(data)?Math.max(0,receivedAt-eventSeen.at):null};
-          displayFullGeneration(data,label,metrics);didRender=true;
+          displayFullGeneration(data,label,metrics);didRender=true;syncTickerSubscriptions();
         }
         success++;
         const readDetail=response.headers.get('X-Alfa-Read-Reason');if(readDetail)failures.push(label+': '+readDetail);
