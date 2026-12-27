@@ -909,16 +909,16 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       ${sz ? `
       <div class="ms-sizing-bar">
         <div><small>НОМІНАЛ PAPER</small><strong>${sz.nominal}</strong><small>Контракти: ${sz.contracts}</small></div>
-        <div><small>КОНТРАКТНЕ ПЛЕЧЕ (PAPER)</small><strong>${sz.leverage}</strong><small>Чиста маржа: ${sz.margin}</small><small>Поч. маржа + резерв витрат: ${sz.reservedMargin}</small><small>Вільна маржа до входу: ${sz.admissionFreeCollateral} · стеля до входу: ${sz.admissionCeiling}</small>${sz.newPolicy?`<small>Поточна стеля політики: ${sz.policyMarginCeiling} (не виділена маржа)</small>`:''}</div>
-        <div><small>ПОЧ. ПЛАНОВИЙ ЗБИТОК З ВИТРАТАМИ</small><strong class="ms-dn">${sz.plannedLoss}</strong><small>Валовий SL: ${sz.grossLoss} · витрати SL: ${sz.lossCost}</small><small>Ризик портфеля (знімок): ${sz.currentPortfolioRisk} / ${sz.portfolioRiskLimit}</small></div>
-        <div><small>ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP</small><strong class="ms-up">${sz.netTp}</strong><small>Валовий TP: ${sz.grossTp} · витрати TP: ${sz.tpCost}</small>${sz.newPolicy?`<small>Поточний мін. чистий TP: ${sz.policyMinTP} · валовий R:R мін.: ${sz.policyMinGrossRR} · чистий R:R макс.: ${sz.policyMaxNetRR} · чистий R:R мін.: ${sz.policyMinRR}</small>`:''}<small>— означає: немає підтверджених даних</small></div>
+        <div><small>КОНТРАКТНЕ ПЛЕЧЕ (PAPER)</small><strong>${sz.leverage}</strong><small>Використано: ${sz.margin}</small></div>
+        <div><small>ПОЧ. ПЛАНОВИЙ ЗБИТОК З ВИТРАТАМИ</small><strong class="ms-dn">${sz.plannedLoss}</strong></div>
+        <div><small>ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP</small><strong class="ms-up">${sz.netTp}</strong></div>
       </div>` : ''}
     `;
   }
 
   function relativeAlphaCell(item) {
     const ra = item && item.relative_alpha;
-    if (!ra || !ra.available) return '<span class="ms-alpha-badge ms-alpha-none">—</span>';
+    if (!ra || !ra.available) return '';
     const label = ra.label || 'NEUTRAL';
     const map = {
       LEADER: ['Лідер ↑', 'ms-alpha-leader'],
@@ -926,7 +926,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       INDEPENDENT: ['Незалежний', 'ms-alpha-indep'],
       NEUTRAL: ['Нейтральний', 'ms-alpha-neutral'],
     };
-    const [txt, cls] = map[label] || ['Нейтральний', 'ms-alpha-neutral'];
+    if (!['LEADER','LAGGARD','INDEPENDENT'].includes(label)) return '';
+    const [txt, cls] = map[label];
     const rankOnly=(label==='LEADER'||label==='LAGGARD')&&ra.absolute_label&&ra.absolute_label!==label;
     const direction=Number(item.side), active=['OPEN','PENDING_LIMIT'].includes(item.phase)||item.status==='READY';
     const counter=active&&((label==='LEADER'&&direction===-1)||(label==='LAGGARD'&&direction===1));
@@ -950,7 +951,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if (!tbody) return;
     const list = data.instruments || [];
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="ms-empty">Дані ALFA ще не згенеровані.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="4" class="ms-empty">Дані ALFA ще не згенеровані.</td></tr>';
       renderPositionTabs(data);
       return;
     }
@@ -990,7 +991,6 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
             <div data-live-price="${item.symbol}">${fmtPrice(price, item.tick)}</div>
             <small class="${chgCls}" data-live-chg="${item.symbol}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</small>
           </td>
-          <td role="cell" class="ms-direction-cell ${decision.directionSide===1?'ms-up':decision.directionSide===-1?'ms-dn':'ms-flat'}">${openClass?positionDirectionBadge(decision.direction,openClass):escapeHtml(decision.direction)}</td>
           <td role="cell" class="ms-alpha-cell">${relativeAlphaCell(item)}</td>
           <td role="cell" class="ms-decision-cell">${openClass?`${pnlBadge(item,pnl)}${stale||item.quote_valid===false?'<small>Дані несвіжі</small>':''}`:`<span class="ms-pill ${decision.cls}">${decision.label}</span><small>${escapeHtml(decision.reason)}</small>`}</td>
         </tr>
