@@ -36,16 +36,18 @@ test('independent groups stay isolated, aggregate-only, old and conflicting snap
   assert.equal(invalid.adaptive_paper.LIMIT.net_usdt,null);
   assert.equal(invalid.legacy_shadow.LIMIT.orders,2);
 });
-test('actual dashboard six independent DOM cards and stale-clearing render',()=>{
+test('dashboard omits strategy cards while keeping independent projection and stale-clearing renderer',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const code=readFileSync(new URL('../multi_scanner.js',import.meta.url),'utf8');
   const worker=readFileSync(new URL('../worker/atlas-data.js',import.meta.url),'utf8');
-  assert.match(code,/renderStrategyComparison\(latestData\.main_summary\?\.strategy_comparison,latestData\.updated_ts\)/);
+  assert.doesNotMatch(code,/renderStrategyComparison/);
+  assert.doesNotMatch(html,/Atlas · результати стратегій|ms-strategy-comparison-meta|ms-comparison-/);
+  assert.match(html,/id="ms-daily-summary"/);
   assert.match(worker,/strategy_comparison:projectStrategyComparison\(m\.strategy_comparison,asof\)/);
   const el=new Map();
   for(const g of ['adaptive_paper','legacy_paper','legacy_shadow'])for(const k of ['market','limit']){
     const id='ms-comparison-'+g+'-'+k;
-    assert(html.includes('id="'+id+'"'));
+    assert(!html.includes('id="'+id+'"'));
     const fields=new Map();
     el.set(id,{querySelector(sel){if(!fields.has(sel))fields.set(sel,{});return fields.get(sel);}});
   }
