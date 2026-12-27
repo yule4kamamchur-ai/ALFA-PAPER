@@ -1,0 +1,19 @@
+.atlas-studio .p1-panel {
+  margin:6px 0; padding:8px 10px; border-radius:9px;
+  border:1px solid currentColor; border-left-width:4px;
+  line-height:1.4; font-size:13px; overflow-wrap:anywhere;
+}
+.atlas-studio .p1-panel>div:first-child {display:flex; gap:2px 10px; align-items:baseline; flex-wrap:wrap; justify-content:space-between;}
+.atlas-studio .p1-panel .p1-title {font-size:15px; font-weight:800; color:inherit;}
+.atlas-studio .p1-time {font-size:11px; font-variant-numeric:tabular-nums;}
+.atlas-studio .p1-policy,.atlas-studio .p1-note {font-size:12px;}
+.atlas-studio .p1-policy {font-weight:600;}
+.atlas-studio .atlas-position-tab {max-width:100%; flex-wrap:wrap; white-space:normal;}
+.atlas-studio .p1-tab {font-weight:700; border-radius:5px; padding:2px 6px;}
+.atlas-studio [data-p1="UNKNOWN"] {color:#394858; background:#edf2f6;}
+.atlas-studio [data-p1="CURRENT"] {color:#095639; background:#e0faf0;}
+.atlas-studio [data-p1="PULLBACK"] {color:#164473; background:#e3f1ff;}
+.atlas-studio [data-p1="WATCH"] {color:#693800; background:#ffe2a0;}
+.atlas-studio [data-p1="EXIT_RECOMMENDED"] {color:white; background:#92142d; border-color:#62071e;}
+.atlas-studio [data-p1="EXIT_RECOMMENDED"] .p1-title::before,
+.atlas-studio .p1-tab[data-p1="EXIT_RECOMMENDED"]::before {content:"⚠ ";}

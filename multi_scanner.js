@@ -1,5 +1,6 @@
+import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-1';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261226-universe-1";
+import { readPageData } from "./pages-reader.js?v=20261228-1";
 import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261226-universe-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
@@ -888,6 +889,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div class="ms-hl-actions"><a class="ms-mexc-btn" href="${escapeHtml('https://www.mexc.com/futures/' + encodeURIComponent(item.symbol))}" target="_blank" rel="noopener">MEXC ↗</a></div>
       </div>
       ${openClass ? `<div class="atlas-pnl-panel"><div><small>ПОТОЧНИЙ РЕЗУЛЬТАТ</small>${pnlBadge(item,pnl)}</div></div>` : ''}
+      ${openClass && item.phase==='OPEN' ? advisoryCard : ''}
       ${openClass ? (isSnapshotStale(latestData)||item.quote_valid===false?'<p class="ms-position-stale">Останній стан позиції · дані несвіжі</p>':'') : `<div class="ms-decision ${decision.actionable?'ms-decision-active':''}">
         <span class="ms-pill ${decision.cls}">${decision.label}</span>
         <strong>${escapeHtml(decision.reason)}</strong>
@@ -913,6 +915,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div><small>ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP</small><strong class="ms-up">${sz.netTp}</strong></div>
       </div>` : ''}
     `;
+    if(openClass) renderAdvisory(card.querySelector('.p1-panel'),item,latestData.updated_ts);
   }
 
   function relativeAlphaCell(item) {
@@ -1039,7 +1042,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if(key!==positionTabsKey){
       tabs.innerHTML=active.map(i=>{
         const pnl=positionPnl(i,data);
-        return `<button type="button" class="atlas-position-tab" data-asset="${escapeHtml(i.symbol)}" data-tone="${pnl.tone}" aria-pressed="${i.symbol===selectedSymbol}"><strong class="atlas-tab-name">${escapeHtml(i.short||i.symbol.replace('_USDT',''))}</strong><span class="atlas-tab-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(i.symbol)}" title="${escapeHtml(pnlTitle(pnl))}">${escapeHtml(tabPnlLabel(pnl))}</span></button>`;
+        return `<button type="button" class="atlas-position-tab" data-asset="${escapeHtml(i.symbol)}" data-tone="${pnl.tone}" aria-pressed="${i.symbol===selectedSymbol}"><strong class="atlas-tab-name">${escapeHtml(i.short||i.symbol.replace('_USDT',''))}</strong><span class="atlas-tab-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(i.symbol)}" title="${escapeHtml(pnlTitle(pnl))}">${escapeHtml(tabPnlLabel(pnl))}</span><span class="p1-tab"></span></button>`;
       }).join('');
       for(const button of tabs.querySelectorAll('[data-asset]'))button.addEventListener('click',()=>selectAsset(button.dataset.asset));
       positionTabsKey=key;
@@ -1047,6 +1050,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     for(const button of tabs.querySelectorAll('[data-asset]')){
       const item=bySymbol.get(button.dataset.asset),pnl=positionPnl(item,data),val=button.querySelector('.atlas-tab-pnl');
       button.dataset.tone=pnl.tone;button.setAttribute('aria-pressed',String(item.symbol===selectedSymbol));
+      renderAdvisory(button.querySelector('.p1-tab'),item,data.updated_ts,Date.now(),true);
       val.className='atlas-tab-pnl ms-pnl-'+pnl.tone;val.textContent=tabPnlLabel(pnl);val.title=pnlTitle(pnl);
     }
     tabs.hidden=!active.length;
@@ -2209,7 +2213,14 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     renderMeta(latestData);
     const stale = isSnapshotStale(latestData);
     if (lastDecisionStale !== stale) { lastDecisionStale = stale; renderTable(latestData, true); }
-    else (latestData.instruments||[]).filter(i=>openPositionClass(i)).forEach(patchPositionPnl);
+    else {
+      const open=latestData.instruments.filter(i=>openPositionClass(i));
+      open.forEach(patchPositionPnl);
+      // Age the advisory even when the scanner stops publishing.
+      renderAdvisory($('ms-highlight')?.querySelector('.p1-panel'),
+        open.find(i=>i.symbol===selectedSymbol),latestData.updated_ts);
+      renderPositionTabs(latestData);
+    }
   }
 
   function renderAll(updateChart = false) {
