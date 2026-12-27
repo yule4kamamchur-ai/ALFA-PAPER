@@ -1,3 +1,4 @@
+import { projectAdvisories } from './p1-advisory.js?v=20261228-1';
 import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js';
 import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20261226-universe-1';
 
@@ -78,6 +79,7 @@ export function createPagesReader(fetcher=(...args)=>fetch(...args), clock=()=>D
       // expose the raw state, accept BZU, fabricate new timestamps, or regress.
       const core=projectPublicRuntime(raw,clock());
       const atlas=projectAtlasData(raw,core);
+      projectAdvisories(raw,atlas);
       return {core,atlas,source:label,at:atlas.updated_ts};
     } catch (e) { diagnostics.push(`${label}:${ctl.signal.aborted?'timeout':(/^(HTTP_\d{3}|unexpected_redirect|invalid_body_size|invalid_mime)$/.test(String(e?.message))?e.message:'invalid_or_unavailable')}`);return null; }
     finally {clearTimeout(timer);}

@@ -1,3 +1,4 @@
+import {advisoryCard,renderAdvisory} from '../p1-advisory.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -10,8 +11,8 @@ const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const css=readFileSync(new URL('../live_terminal.css',import.meta.url),'utf8');
 const now=Date.now();
 function client(){
-  const rows={querySelectorAll:()=>[]},card={classList:{add(){},remove(){}}};
-  const context={paperSizingView,MAX_PAIRS,isPaperSymbol,window:{},document:{title:'Atlas',querySelector:()=>null,
+  const rows={querySelectorAll:()=>[]},card={querySelector:()=>null,classList:{add(){},remove(){}}};
+  const context={advisoryCard,renderAdvisory,paperSizingView,MAX_PAIRS,isPaperSymbol,window:{},document:{title:'Atlas',querySelector:()=>null,
     getElementById:id=>({'ms-rows':rows,'ms-highlight':card}[id]||null)}};
   vm.runInNewContext(source.replace(/^import .*$/gm,'').split("  if (document.readyState === 'loading')")[0]+
     `renderSelectedPanel=renderPositionTabs=()=>{};
@@ -25,6 +26,7 @@ test('open-position sizing keeps persisted amounts and removes redundant detail'
   const ui=client(),item={symbol:'APT_USDT',label:'APT',short:'APT',side:1,status:'IN_TRADE',phase:'OPEN',price:.346,entry:.3452,stop:.3383,tp:.3598,tick:.0001,rr:2.12,
     quote_valid:true,sizing:{position_usdt:339.09,contracts:9823,v168_leverage:4,v168_margin_usd:84.77,v168_reserved_margin_usd:85.49,portfolio_reserved_risk_usd:7.5,v168_net_tp_usd:13.6,v168_planned_loss_cost_usd:.5,v168_planned_tp_cost_usd:.7}};
   ui.highlight(item,{updated_ts:now,health:{status:'OK'},main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1'},portfolio:{risk_usd:15},cm_slot:{active:item}});
+  assert.match(ui.card.innerHTML,/class="p1-panel"/);
   assert.match(ui.card.innerHTML,/КОНТРАКТНЕ ПЛЕЧЕ \(PAPER\)<\/small><strong>4×<\/strong><small>Використано: 84\.77 USDT<\/small>/);
   assert.match(ui.card.innerHTML,/ПОЧ\. ПЛАНОВИЙ ЗБИТОК З ВИТРАТАМИ<\/small><strong class="ms-dn">−7\.50 USDT<\/strong><\/div>/);
   assert.match(ui.card.innerHTML,/ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP<\/small><strong class="ms-up">\+13\.60 USDT<\/strong><\/div>/);
