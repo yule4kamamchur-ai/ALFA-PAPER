@@ -1,4 +1,3 @@
-import { renderStrategyComparison } from './strategy-comparison.js?v=20261226-comparison-2';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
 import { readPageData } from "./pages-reader.js?v=20261226-universe-1";
 import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261226-universe-1";
@@ -2216,7 +2215,6 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   function renderAll(updateChart = false) {
     if (!latestData) return;
     renderDualSlotsAndDaily();
-    renderStrategyComparison(latestData.main_summary?.strategy_comparison,latestData.updated_ts);
     renderMeta(latestData);
     lastDecisionStale = isSnapshotStale(latestData);
     renderTable(latestData, updateChart);
