@@ -1,8 +1,9 @@
+import { paperSetupsView } from './paper-setups.js?v=20261228-setups-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-eval-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-1';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261228-eval-1";
-import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261228-eval-1";
+import { readPageData } from "./pages-reader.js?v=20261228-setups-1";
+import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261228-setups-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -2038,130 +2039,43 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   }
 
 
-  const QUARANTINE_SETUP_INFO = {
-    SMC_SWEEP_MSS: { group: 'Smart Money', desc: 'Зняття стопів (ліквідності) за рівнем + злам структури (MSS) і ретест.' },
-    LIQUIDITY_SWEEP: { group: 'Smart Money', desc: 'Швидкий прокол рівня ліквідності з поверненням ціни назад у діапазон.' },
-    SMC_ORDER_BLOCK: { group: 'Smart Money', desc: 'Вхід від зони останньої протилежної свічки перед сильним імпульсом (ордер-блок).' },
-    SMC_FVG: { group: 'Smart Money', desc: 'Відпрацювання цінового імбалансу / розриву (Fair Value Gap).' },
-    SMC_ACCUMULATION: { group: 'Smart Money', desc: 'Вихід із вузької зони накопичення позиції.' },
-    ST_M15_CONTROL: { group: 'SuperTrend / Рівні', desc: 'Класичний вхід за трендом SuperTrend M15 на відкаті M1.' },
-    ST_M1_SHORT_PULLBACK: { group: 'SuperTrend / Рівні', desc: 'Швидкий вхід на короткому M1-відкаті за основним трендом.' },
-    ST_M5_STRUCTURE: { group: 'SuperTrend / Рівні', desc: 'Структурний вхід на M5 у бік SuperTrend.' },
-    ST_LIMIT_RETEST: { group: 'SuperTrend / Рівні', desc: 'Лімітний підбір на ретесті лінії SuperTrend.' },
-    EARLY_TREND_M1: { group: 'SuperTrend / Рівні', desc: 'Ранній вхід на зародженні нового тренду SuperTrend на M1.' },
-    RETEST_12: { group: 'SuperTrend / Рівні', desc: 'Ретест пробитого рівня структури.' },
-    MEMORY_RETEST: { group: 'SuperTrend / Рівні', desc: 'Повторний ретест важливого рівня з історії сканера.' },
-    LOCAL_M5_BOS: { group: 'Локальна структура', desc: 'Локальний злам структури (Break of Structure) на 5-хвилинці.' },
-    LOCAL_M5_CONTINUATION: { group: 'Локальна структура', desc: 'Продовження локального руху на M5 після паузи.' },
-    LOCAL_M1_IGNITION: { group: 'Локальна структура', desc: 'Різкий локальний імпульс на M1 (без підтвердження по MARKET не заходить).' },
-    R24_PULLBACK_CONTINUATION: { group: 'Трендові (R24)', desc: 'Відкат до середньої ціни в напрямку тренду H1.' },
-    R24_FRESH_BASE_CONTINUATION: { group: 'Трендові (R24)', desc: 'Вихід із свіжої вузької проторговки (бази) за трендом H1.' },
-    R24_MOMENTUM_NO_PULLBACK_CONTINUATION: { group: 'Трендові (R24)', desc: 'Сильний безвідкатний імпульс за трендом.' },
-    R24_TREND_IGNITION: { group: 'Трендові (R24)', desc: 'Різкий старт нового руху зі стиснутого діапазону.' }
+  const PAPER_SETUP_DESCRIPTION = {
+    BREAKOUT_RETEST:'Підтверджений пробій і ретест',
+    LIQUIDITY_SWEEP:'Зняття ліквідності та повернення',
+    SMC_FVG:'Ціновий дисбаланс (Fair Value Gap)',
+    SMC_ORDER_BLOCK:'Вхід від ордер-блоку',
+    SMC_SWEEP_MSS:'Зняття ліквідності та злам структури'
   };
 
+  function currentPaperSetups() {
+    return paperSetupsView(latestData?.main_summary?.clean_profile,latestData?.quarantine_monitor);
+  }
+
   function renderQuarantineSummary() {
-    const el = $('ms-quarantine-count');
-    const sub = $('ms-quarantine-sub');
+    const el = $('ms-quarantine-count'), sub = $('ms-quarantine-sub');
     if (!el && !sub) return;
-    const qm = latestData && latestData.quarantine_monitor;
-    if (!qm || typeof qm !== 'object') {
-      if (el) { el.textContent = 'Очікуємо дані'; el.className = ''; }
-      if (sub) sub.textContent = "З'явиться після наступного скану";
-      return;
-    }
-    const active = Number(qm.active_count || 0);
-    const total = Number(qm.total_count || 0);
-    const quar = Number(qm.quarantined_count || 0);
-    const prob = Number(qm.probation_count || 0);
-    if (el) {
-      el.textContent = `Активних: ${active}/${total} · Карантин: ${quar}`;
-      el.className = quar > 0 ? 'ms-dn' : 'ms-up';
-    }
-    const events = Array.isArray(qm.events) ? qm.events : [];
-    const latest = events[0];
-    if (sub) {
-      if (latest) {
-        const dir = latest.event === 'EXIT_QUARANTINE' ? 'вийшов з карантину' : 'пішов у карантин';
-        const qList = Array.isArray(qm.quarantined_routes) && qm.quarantined_routes.length ? ` · Зараз: ${qm.quarantined_routes.join(', ')}` : '';
-        sub.textContent = `${latest.kyiv || ''} · ${latest.route || ''} ${dir}${qList}`;
-      } else if (prob > 0) {
-        sub.textContent = `На випробуванні: ${prob} · у карантині: 0`;
-      } else {
-        sub.textContent = `Усі ${total} сетапів активні · карантин порожній`;
-      }
-    }
+    const v=currentPaperSetups();
+    if(el){el.textContent=v?`Дозволено: ${v.count}`:'Очікуємо дані';el.className=v?'ms-up':'';}
+    if(sub)sub.textContent=v?`Поза карантином: ${v.outside} · у карантині: ${v.quarantined}${v.unknown?' · невідомо: '+v.unknown:''}`:'Поточний PAPER-профіль не підтверджено';
   }
 
   function renderQuarantineModal() {
-    const kpis = $('ms-quarantine-kpis');
-    const evBody = $('ms-quarantine-events');
-    const rtBody = $('ms-quarantine-routes');
-    if (!kpis || !evBody || !rtBody) return;
-    const qm = latestData && latestData.quarantine_monitor;
-    if (!qm || typeof qm !== 'object') {
-      kpis.innerHTML = '';
-      evBody.innerHTML = '<tr><td colspan="4" class="ms-empty">Очікуємо дані після наступного скану.</td></tr>';
-      rtBody.innerHTML = '<tr><td colspan="4" class="ms-empty">Очікуємо дані сетапів.</td></tr>';
-      return;
-    }
-    const active = Number(qm.active_count || 0);
-    const total = Number(qm.total_count || 0);
-    const quar = Number(qm.quarantined_count || 0);
-    const prob = Number(qm.probation_count || 0);
-    const sub = $('ms-quarantine-subtitle');
-    if (sub) {
-      sub.textContent = `Активних сетапів: ${active} з ${total} · В карантині: ${quar} · Оновлено: ${qm.updated_kyiv || '—'} (Київ)`;
-    }
-    kpis.innerHTML = [
-      { label: 'Активні сетапи', value: `${active} / ${total}`, cls: active > 0 ? 'ms-up' : '' },
-      { label: 'В карантині (Shadow)', value: `${quar}`, cls: quar > 0 ? 'ms-dn' : 'ms-up' },
-      { label: 'На випробуванні', value: `${prob}`, cls: '' },
-      { label: 'Подій в журналі', value: `${Array.isArray(qm.events) ? qm.events.length : 0}`, cls: '' }
-    ].map((k) => `<div class="ms-hkpi"><small>${escapeHtml(k.label)}</small><strong class="${k.cls}">${escapeHtml(k.value)}</strong></div>`).join('');
-
-    const events = Array.isArray(qm.events) ? qm.events : [];
-    if (!events.length) {
-      evBody.innerHTML = '<tr><td colspan="4" class="ms-empty">Переходів у карантин або виходів із карантину ще не зафіксовано.</td></tr>';
-    } else {
-      evBody.innerHTML = events.map((ev) => {
-        const isExit = ev.event === 'EXIT_QUARANTINE';
-        const badgeCls = isExit ? 'is-exit' : 'is-enter';
-        const badgeText = ev.event_ua || (isExit ? 'Вийшов з карантину' : 'Пішов у карантин');
-        return `<tr>
-          <td>${escapeHtml(ev.kyiv || '—')}</td>
-          <td><strong>${escapeHtml(ev.route || '—')}</strong></td>
-          <td><span class="ms-q-badge ${badgeCls}">${escapeHtml(badgeText)}</span></td>
-          <td>${escapeHtml(ev.detail_ua || '—')}</td>
-        </tr>`;
-      }).join('');
-    }
-
-    const routes = Array.isArray(qm.routes) ? qm.routes : [];
-    if (!routes.length) {
-      rtBody.innerHTML = '<tr><td colspan="4" class="ms-empty">Немає даних про сетапи.</td></tr>';
-    } else {
-      const order = { SHADOW_QUARANTINE: 0, PROBATION_STRICT: 1, PROBATION_REHABILITATED: 2, ACTIVE: 3 };
-      const sorted = routes.slice().sort((a, b) => (order[a.health] ?? 9) - (order[b.health] ?? 9) || String(a.route).localeCompare(String(b.route)));
-      rtBody.innerHTML = sorted.map((r) => {
-        const cls = r.in_quarantine ? 'is-quarantine' : (r.on_probation ? 'is-probation' : 'is-active');
-        const label = r.in_quarantine ? 'В карантині' : (r.health === 'PROBATION_REHABILITATED' ? 'Реабілітований' : (r.on_probation ? 'На випробуванні' : 'Активний'));
-        const info = QUARANTINE_SETUP_INFO[r.route] || { group: '', desc: '' };
-        const rawReason = String(r.reason_ua || '—');
-        const calSplit = rawReason.split('· Калібровка:');
-        const detailTxt = calSplit[0].trim() || '—';
-        const calibTxt = calSplit[1] ? calSplit[1].trim() : '';
-        const calibHtml = calibTxt
-          ? `<span class="ms-q-badge is-calib">Відкалібровано</span><small class="ms-q-desc">${escapeHtml(calibTxt)}</small>`
-          : `<span class="ms-q-badge is-base">Базовий</span>`;
-        return `<tr>
-          <td><strong>${escapeHtml(r.route || '—')}</strong>${r.preferred ? ' <small class="muted">★</small>' : ''}${info.group ? `<span class="ms-q-group">${escapeHtml(info.group)}</span>` : ''}${info.desc ? `<small class="ms-q-desc">${escapeHtml(info.desc)}</small>` : ''}</td>
-          <td><span class="ms-q-badge ${cls}">${escapeHtml(label)}</span></td>
-          <td>${calibHtml}</td>
-          <td>${escapeHtml(detailTxt)}</td>
-        </tr>`;
-      }).join('');
-    }
+    const kpis=$('ms-quarantine-kpis'),rtBody=$('ms-quarantine-routes'),sub=$('ms-quarantine-subtitle');
+    if(!kpis||!rtBody)return;
+    const v=currentPaperSetups();
+    if(sub)sub.textContent=v?'Дозволені профілем маршрути. Остаточний допуск залежить від усіх торгових гейтів.':'Поточний PAPER-профіль не підтверджено';
+    if(!v){kpis.innerHTML='';rtBody.innerHTML='<tr><td colspan="4" class="ms-empty">Очікуємо підтверджений список PAPER.</td></tr>';return;}
+    kpis.innerHTML=[
+      {label:'Дозволено профілем',value:v.count,cls:'ms-up'},
+      {label:'Поза карантином',value:v.outside,cls:'ms-up'},
+      {label:'У карантині',value:v.quarantined,cls:v.quarantined?'ms-dn':''},
+      {label:'Невідомо',value:v.unknown,cls:''}
+    ].map(k=>`<div class="ms-hkpi"><small>${escapeHtml(k.label)}</small><strong class="${k.cls}">${k.value}</strong></div>`).join('');
+    rtBody.innerHTML=v.rows.map(r=>{
+      const label=r.status==='QUARANTINE'?'У карантині':r.status==='NON_QUARANTINE'?'Поза карантином':'Невідомо';
+      const cls=r.status==='QUARANTINE'?'is-quarantine':r.status==='NON_QUARANTINE'?'is-active':'is-probation';
+      return `<tr><td><strong>${escapeHtml(r.route)}</strong></td><td><span class="ms-q-badge ${cls}">${label}</span></td><td>PAPER</td><td>${escapeHtml(PAPER_SETUP_DESCRIPTION[r.route]||'—')}</td></tr>`;
+    }).join('')||'<tr><td colspan="4" class="ms-empty">Немає дозволених сетапів.</td></tr>';
   }
 
   function openQuarantineModal() {
