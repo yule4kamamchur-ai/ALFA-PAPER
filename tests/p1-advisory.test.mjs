@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createPagesReader} from '../pages-reader.js';
 import {advisoryView, renderAdvisory} from '../p1-advisory.js';
 
@@ -71,4 +72,54 @@ test('existing card and tab lose exit warning in place as scanner data ages',asy
     assert.equal(JSON.stringify(card).includes('Рекомендовано вийти'),now===t);
     assert.equal(JSON.stringify(tab).includes('Рекомендовано вийти'),now===t);
   }
+});
+
+test('legacy DATA_UNKNOWN keeps confirmed clock age but does not infer a structural cause',async()=>{
+  const raw=fixture(),p=raw.p1_advisory.positions[0];
+  const last=Math.floor(t/60000)*60000;
+  Object.assign(p,{status:'UNKNOWN',reason:'DATA_UNKNOWN',clock_status:'OBSERVED',
+    clock:{status:'OBSERVED',reason:'NO_REVIEW',last_close_ms:last,private:'MUST_NOT_EXPOSE'}});
+  const item=await read(raw),view=advisoryView(item,t,t);
+  assert.equal(item.p1.last_m1_close_ms,last);
+  assert.equal(Object.hasOwn(item.p1,'clock'),false);
+  assert.match(view.reason,/DATA_UNKNOWN; точну причину джерело не надало/);
+  assert.doesNotMatch(view.reason,/AWAIT_FULL_POST_FILL_M15|NO_REVIEW/);
+  assert.match(view.note,/M1 останнє закриття.*вік 46 с/);
+});
+test('exact native unknown cause, first full M15 and three verified closed-candle ages',async()=>{
+  const raw=fixture(),p=raw.p1_advisory.positions[0];
+  const opened=t-20*60000;
+  for(const x of [p,raw.instruments[0],raw.cm_slot.active_positions[0]])x.opened_ts=opened;
+  const first=Math.ceil(opened/900000)*900000+900000;
+  Object.assign(p,{status:'UNKNOWN',reason:'DATA_UNKNOWN',clock_status:'OBSERVED',detail_reason:'AWAIT_FULL_POST_FILL_M15',
+    last_m1_close_ms:Math.floor(t/60000)*60000,last_m5_close_ms:Math.floor(t/300000)*300000,
+    last_m15_close_ms:Math.floor(t/900000)*900000,first_full_post_fill_m15_ms:first,
+    anchor:'DO_NOT_EXPOSE'});
+  const item=await read(raw),view=advisoryView(item,t,t);
+  assert.equal(view.status,'UNKNOWN');
+  assert.match(view.reason,/AWAIT_FULL_POST_FILL_M15/);
+  assert.match(view.reason,/Перша повна M15 закриється.*00:15:00/);
+  assert.match(view.note,/M1 останнє закриття.*вік 46 с/);
+  assert.match(view.note,/M5 останнє закриття.*вік 2 хв 46 с/);
+  assert.match(view.note,/M15 останнє закриття.*вік 7 хв 46 с/);
+  assert.doesNotMatch(JSON.stringify(item.p1),/DO_NOT_EXPOSE|private_signal/);
+  assert.equal(advisoryView(item,t,t+300001).status,'UNKNOWN');
+});
+test('malformed native cause and timestamps never invent valid source clocks or a future close',async()=>{
+  const raw=fixture(),p=raw.p1_advisory.positions[0];
+  const last=Math.floor(t/60000)*60000;
+  Object.assign(p,{status:'UNKNOWN',reason:'DATA_UNKNOWN',clock_status:'OBSERVED',detail_reason:'<img src=x>',
+    last_m1_close_ms:last+60000,last_m5_close_ms:last,last_m15_close_ms:0,
+    first_full_post_fill_m15_ms:t+123,clock:{status:'OBSERVED',last_close_ms:last}});
+  const item=await read(raw),view=advisoryView(item,t,t);
+  assert.equal(view.status,'UNKNOWN');assert.doesNotMatch(view.reason,/<img|закриється/);
+  assert.equal(Object.hasOwn(item.p1,'last_m1_close_ms'),false);
+  assert.equal(Object.hasOwn(item.p1,'last_m5_close_ms'),false);
+  assert.equal(Object.hasOwn(item.p1,'last_m15_close_ms'),false);
+  assert.equal(Object.hasOwn(item.p1,'first_full_post_fill_m15_ms'),false);
+});
+test('all position display reversal percentage render paths are removed, advisory remains',()=>{
+  const source=readFileSync(new URL('../multi_scanner.js',import.meta.url),'utf8');
+  assert.doesNotMatch(source,/Ризик розвороту:|reversalRiskHtml|_findReversalRisk/);
+  assert.match(source,/renderAdvisory\(/);assert.match(source,/advisoryCard/);
 });
