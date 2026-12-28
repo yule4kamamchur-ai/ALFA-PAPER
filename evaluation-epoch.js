@@ -60,8 +60,8 @@ export function projectEvaluationEpoch(summary, asof) {
     }
   }
   if(e.losses>0&&!out.origins){if(e.pf===null)return null;out.pf=null;}
-  if(record(e.rr_buckets)&&out.origins){const group=Object.fromEntries(buckets.map(k=>{
-    const r=e.rr_buckets[k], v=stats(r);
+  const rrGroup=(input,keys)=>Object.fromEntries(keys.map(k=>{
+    const r=input[k], v=stats(r);
     if(!v)return [k,null];
     for(const key of ['planned_net_rr','planned_gross_rr','planned_net_tp','planned_loss']) {
       const n=r[key+'_n'], keyValue=key.endsWith('_rr')?key+'_mean':key+'_sum_usdt';
@@ -70,8 +70,26 @@ export function projectEvaluationEpoch(summary, asof) {
       }
     }
     return [k,v];
-  }));if(sumsMatch(group,out.origins.BOT)&&['gross_profit','gross_loss'].every(k=>
-    closeEnough(Object.values(group).reduce((sum,r)=>sum+r[k],0),out.origins.BOT[k])))out.rr_buckets=group;}
+  }));
+  const rrSumsMatch=(group,target)=>sumsMatch(group,target)&&['gross_profit','gross_loss'].every(k=>
+    closeEnough(Object.values(group).reduce((sum,r)=>sum+r[k],0),target[k]));
+  if(record(e.rr_buckets)&&out.origins){
+    const group=rrGroup(e.rr_buckets,buckets);
+    if(rrSumsMatch(group,out.origins.BOT))out.rr_buckets=group;
+  }
+  // Native additive floor bands are not inferred from old GROSS_LT2. The
+  // pre-upgrade residual has its own row; all rows reconcile against the
+  // original signed BOT-only aggregate before the split can be displayed.
+  const floorKeys=['GROSS_1_70_TO_LT2','GROSS_GE2','GROSS_LT1_70','UNKNOWN','LEGACY_LT2_UNSPLIT'];
+  if(record(e.rr_floor_bands)&&out.origins&&out.rr_buckets){
+    const group=rrGroup(e.rr_floor_bands,floorKeys), prior=out.rr_buckets;
+    const combine=(keys,src)=>Object.fromEntries(['trades','wins','losses','net_usd','gross_profit','gross_loss']
+      .map(k=>[k,keys.reduce((sum,key)=>sum+src[key][k],0)]));
+    if(rrSumsMatch(group,out.origins.BOT)&&
+      rrSumsMatch({a:group.GROSS_1_70_TO_LT2,b:group.GROSS_LT1_70,c:group.LEGACY_LT2_UNSPLIT},prior.GROSS_LT2)&&
+      rrSumsMatch({all:group.GROSS_GE2},combine(['GROSS_2_TO_LT3','GROSS_3_TO_5','GROSS_GT5'],prior))&&
+      rrSumsMatch({unknown:group.UNKNOWN},prior.UNKNOWN))out.rr_floor_bands=group;
+  }
 
   return out;
 }
@@ -104,15 +122,23 @@ export function evaluationLabel(epoch) {
 
 export function evaluationRrLabel(epoch) {
   if(epoch===undefined)return undefined;
-  const fmt = (key,label) => {
-    const r=epoch?.rr_buckets?.[key];
+  const fmt = (key,label,group=epoch?.rr_buckets) => {
+    const r=group?.[key];
     if(!r)return label+': невідомо';
     const sign=r.net_usd>0?'+':'';
     const net=typeof r.planned_net_rr_mean==='number'&&r.planned_net_rr_n>0?' · сер. плановий net RR '+r.planned_net_rr_mean.toFixed(2):' · плановий net RR —';
     return label+': '+r.trades+' уг. · '+sign+r.net_usd.toFixed(2)+' USDT'+net;
   };
-  return 'Валовий RR (лише закриття ботом) · '+[
+  const floor=epoch?.rr_floor_bands??null;
+  const floorLabel=[
+    fmt('GROSS_1_70_TO_LT2','1.70–<2',floor),fmt('GROSS_GE2','≥2',floor),
+    fmt('GROSS_LT1_70','<1.70',floor),fmt('UNKNOWN','невідомий RR',floor),
+    fmt('LEGACY_LT2_UNSPLIT','старий <2 (не розділено)',floor)
+  ].join(' | ');
+  const detailed=[
     fmt('GROSS_2_TO_LT3','2–<3'),fmt('GROSS_3_TO_5','3–5'),
     fmt('GROSS_LT2','<2'),fmt('GROSS_GT5','>5'),fmt('UNKNOWN','невідомий')
   ].join(' | ');
+  return 'Валовий RR (лише закриття ботом) · '+floorLabel+
+    (floor?'':' · Попередні групи (без розподілу <2): '+detailed);
 }
