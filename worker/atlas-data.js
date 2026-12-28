@@ -1,6 +1,19 @@
 import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
 export const MAX_PAIRS = 30;
+const PAPER_V3_SESSION = "ALFA_PAPER_CLEAN_START_20261228_V3_500";
+// Allow only the explicitly verified clean 500-USDT V3 session. Legacy
+// 100-USDT generations can predate financial_session metadata. This is a
+// read-only projection check, not a capital migration or ledger adjustment.
+export function isSupportedPaperSession(summary) {
+  const session=summary?.financial_session;
+  if(summary?.initial_deposit===100)return session?.id!==PAPER_V3_SESSION;
+  if(summary?.initial_deposit!==500||session?.id!==PAPER_V3_SESSION||
+     session.starting_balance_usdt!==500||session.prior_history_preserved!==true)return false;
+  const t=session.started_ts;
+  return Number.isSafeInteger(t)&&t>=1577836800000&&t<4102444800000&&
+    t===summary.started_ts&&Number.isSafeInteger(summary.asof_ts)&&t<=summary.asof_ts;
+}
 export const isPaperSymbol = s => typeof s==="string" && s!=="BTC_USDT" && /^[A-Z0-9]{2,18}_USDT$/.test(s);
 // Historical records can outlive membership. Never take subscriptions from the radar.
 const historical = ["SOL_USDT","LINK_USDT","LTC_USDT","APT_USDT","ORDI_USDT","SUI_USDT","NEAR_USDT",
@@ -171,7 +184,7 @@ function alfaAtlasProjection(snapshot) {
   function project(raw,core) {
     const data=obj(raw), c=obj(core), marker=obj(data.alfa_runtime), m=obj(data.main_summary), h=obj(data.health), asof=ts(data.updated_ts);
     if(c.project!=="ALFA"||c.mode!=="PAPER"||c.schema_version!==1||marker.project!=="ALFA"||marker.mode!=="PAPER"||marker.schema!==1||
-       m.mode!=="PAPER_SEPARATE_ACCOUNT"||m.initial_deposit!==100||data.main_status!=="OK"||data.manual_control?.mode!=="DISABLED"||
+       m.mode!=="PAPER_SEPARATE_ACCOUNT"||!isSupportedPaperSession(m)||data.main_status!=="OK"||data.manual_control?.mode!=="DISABLED"||
        !asof||m.asof_ts!==asof||data.main_profile!=="V168_PROFIT_5_7"||data.exchange!=="MEXC"||
        !["OK","DEGRADED"].includes(h.status)||!(count(h.fresh_quotes)>0)||!(count(h.fresh_analysis_count)>0)) {
       throw new Error("invalid_alfa_atlas_snapshot");

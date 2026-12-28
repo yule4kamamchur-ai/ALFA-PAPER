@@ -1,6 +1,6 @@
 import { projectAdvisories } from './p1-advisory.js?v=20261228-1';
-import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js';
-import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20261226-universe-1';
+import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js?v=20261228-v3-500';
+import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20261228-v3-500';
 
 // These are fixed, public READ paths for the same ALFA runtime branch. The
 // alternate Raw spelling has a different delivery/cache path. The documented

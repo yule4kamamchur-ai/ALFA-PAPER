@@ -1,4 +1,4 @@
-import {projectAtlasData,projectAtlasEvents} from "./atlas-data.js";
+import {projectAtlasData,projectAtlasEvents,isSupportedPaperSession} from "./atlas-data.js?v=20261228-v3-500";
 // Credential-free ALFA public view. Only the fixed public ALFA runtime source is read.
 const COMMON = {
   "Cache-Control": "private, no-store",
@@ -294,7 +294,7 @@ export function projectPublicRuntime(input, now=Date.now()) {
   const summary=dict(raw.main_summary);
   if (marker.project!=="ALFA" || marker.mode!=="PAPER" || marker.schema!==1 ||
       summary.mode!=="PAPER_SEPARATE_ACCOUNT" || raw.main_status!=="OK" ||
-      summary.initial_deposit!==100 || dict(raw.manual_control).mode!=="DISABLED" ||
+      !isSupportedPaperSession(summary) || dict(raw.manual_control).mode!=="DISABLED" ||
       summary.asof_ts!==raw.updated_ts || !iso(raw.updated_ts) ||
       raw.updated_ts > now + MAX_FUTURE_SKEW) return bad();
   const sourceHealth=dict(raw.health);
