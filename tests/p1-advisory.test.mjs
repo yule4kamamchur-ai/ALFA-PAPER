@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createPagesReader} from '../pages-reader.js';
-import {advisoryView, renderAdvisory} from '../p1-advisory.js';
+import {advisoryCard, advisoryView, renderAdvisory} from '../p1-advisory.js';
 
 const t=Date.UTC(2026,11,27,22,7,46);
 function fixture(){
@@ -26,14 +26,14 @@ async function read(raw) {
   assert.doesNotMatch(body,/private_signal|<img|signal_id/);
   return JSON.parse(body).instruments[0];
 }
-test('only confirmed break is an exit hint, and only while fresh',async()=>{
+test('native structural receipt remains validated but fresh live title alone is visible',async()=>{
   const item=await read(fixture());
-  const view=advisoryView(item,t,t+300000);
-  assert.equal(view.title,'Рекомендовано вийти');
-  assert.match(view.time,/00:07:46/);
-  for(const now of [t-1,t+300001])assert.equal(advisoryView(item,t,now).status,'UNKNOWN');
-  assert.equal(advisoryView(item,t+1,t+1).status,'UNKNOWN');
-  for(const phase of ['CLOSED','PENDING_LIMIT',undefined])assert.equal(advisoryView({...item,phase},t,t),null);
+  assert.equal(item.p1.status,'EXIT_RECOMMENDED');
+  assert.deepEqual(advisoryView(item,t,t),{status:'UNKNOWN',title:'Оцінка ризику недоступна'});
+  const live={status:'NORMAL',level:1,title:'<img>'};
+  assert.deepEqual(advisoryView(item,t,t,live),{status:'NORMAL',title:'Нормальний стан'});
+  for(const now of [t-1,t+300001])assert.equal(advisoryView(item,t,now,live).status,'UNKNOWN');
+  for(const phase of ['CLOSED','PENDING_LIMIT',undefined])assert.equal(advisoryView({...item,phase},t,t,live),null);
 });
 test('missing, ambiguous or inconsistent evidence cannot recommend an exit',async()=>{
   for(const change of [
@@ -45,35 +45,33 @@ test('missing, ambiguous or inconsistent evidence cannot recommend an exit',asyn
     raw=>raw.instruments[0].data_gap=true,
   ]){
     const raw=fixture(); change(raw,raw.p1_advisory.positions[0]);
-    assert.equal(advisoryView(await read(raw),t,t).status,'UNKNOWN',String(change));
+    const item=await read(raw);assert.equal(item.p1,undefined,String(change));
+    assert.equal(advisoryView(item,t,t).status,'UNKNOWN',String(change));
   }
 });
-test('structural status survives missing M1 with an explicit caveat. A stall needs a complete clock',async()=>{
+test('structural status and M1 caveat remain in the native projection only',async()=>{
   for(const [reason,status] of Object.entries({ORIGIN_HELD:'CURRENT',NORMAL_PULLBACK:'PULLBACK',
       WEAKENING:'WATCH',AT_RISK:'WATCH',STALLED:'WATCH',CONFIRMED_BREAK:'EXIT_RECOMMENDED',DATA_UNKNOWN:'UNKNOWN'})){
-    const raw=fixture(),p=raw.p1_advisory.positions[0];
-    Object.assign(p,{status,reason});
-    assert.equal(advisoryView(await read(raw),t,t).status,status);
-    p.clock_status='DATA_UNKNOWN';
-    const view=advisoryView(await read(raw),t,t);
-    assert.equal(view.status,reason==='STALLED'?'UNKNOWN':status);
-    if(view.status!=='UNKNOWN')assert.match(view.note,/неповна історія M1/);
+    const raw=fixture(),p=raw.p1_advisory.positions[0];Object.assign(p,{status,reason});
+    const item=await read(raw);assert.equal(item.p1.status,status);
+    assert.equal(advisoryView(item,t,t).status,'UNKNOWN');
+    p.clock_status='DATA_UNKNOWN';const next=await read(raw);
+    if(reason==='STALLED')assert.equal(next.p1,undefined);
+    else assert.equal(next.p1.clock_status,'DATA_UNKNOWN');
   }
 });
-test('existing card and tab lose exit warning in place as scanner data ages',async()=>{
+test('card and tab replace live status in place and never revive old structural advice',async()=>{
   const item=await read(fixture());
   const dom=()=>({dataset:{},nodes:{},querySelector(k){return this.nodes[k]??={};}});
   const tab=dom(),card=dom();
-  for(const now of [t,t+300001]){
-    renderAdvisory(card,item,t,now);
-    renderAdvisory(tab,item,t,now,true);
-    assert.equal(card.dataset.p1,now===t?'EXIT_RECOMMENDED':'UNKNOWN');
-    assert.equal(tab.dataset.p1,card.dataset.p1);
-    assert.equal(JSON.stringify(card).includes('Рекомендовано вийти'),now===t);
-    assert.equal(JSON.stringify(tab).includes('Рекомендовано вийти'),now===t);
+  for(const [now,risk,expected] of [[t,{status:'CRITICAL',level:4},'CRITICAL'],[t+1,null,'UNKNOWN'],[t+300001,{status:'NORMAL',level:1},'UNKNOWN']]){
+    renderAdvisory(card,item,t,now,false,risk);renderAdvisory(tab,item,t,now,true,risk);
+    assert.equal(card.dataset.p1,expected);assert.equal(tab.dataset.p1,expected);
+    assert.equal(card.nodes['.p1-title'].textContent,tab.textContent);
+    assert.doesNotMatch(JSON.stringify(card),/Рекомендовано вийти|p1-reason|p1-time|p1-note/);
   }
+  assert.doesNotMatch(advisoryCard,/p1-reason|p1-time|p1-note|p1-policy|автоматично/);
 });
-
 test('legacy DATA_UNKNOWN keeps confirmed clock age but does not infer a structural cause',async()=>{
   const raw=fixture(),p=raw.p1_advisory.positions[0];
   const last=Math.floor(t/60000)*60000;
@@ -82,9 +80,8 @@ test('legacy DATA_UNKNOWN keeps confirmed clock age but does not infer a structu
   const item=await read(raw),view=advisoryView(item,t,t);
   assert.equal(item.p1.last_m1_close_ms,last);
   assert.equal(Object.hasOwn(item.p1,'clock'),false);
-  assert.match(view.reason,/DATA_UNKNOWN; точну причину джерело не надало/);
-  assert.doesNotMatch(view.reason,/AWAIT_FULL_POST_FILL_M15|NO_REVIEW/);
-  assert.match(view.note,/M1 останнє закриття.*вік 46 с/);
+  assert.deepEqual(view,{status:'UNKNOWN',title:'Оцінка ризику недоступна'});
+  assert.equal(item.p1.detail_reason,undefined);
 });
 test('exact native unknown cause, first full M15 and three verified closed-candle ages',async()=>{
   const raw=fixture(),p=raw.p1_advisory.positions[0];
@@ -97,11 +94,12 @@ test('exact native unknown cause, first full M15 and three verified closed-candl
     anchor:'DO_NOT_EXPOSE'});
   const item=await read(raw),view=advisoryView(item,t,t);
   assert.equal(view.status,'UNKNOWN');
-  assert.match(view.reason,/AWAIT_FULL_POST_FILL_M15/);
-  assert.match(view.reason,/Перша повна M15 закриється.*00:15:00/);
-  assert.match(view.note,/M1 останнє закриття.*вік 46 с/);
-  assert.match(view.note,/M5 останнє закриття.*вік 2 хв 46 с/);
-  assert.match(view.note,/M15 останнє закриття.*вік 7 хв 46 с/);
+  assert.equal(item.p1.detail_reason,'AWAIT_FULL_POST_FILL_M15');
+  assert.equal(item.p1.first_full_post_fill_m15_ms,first);
+  assert.equal(item.p1.last_m1_close_ms,Math.floor(t/60000)*60000);
+  assert.equal(item.p1.last_m5_close_ms,Math.floor(t/300000)*300000);
+  assert.equal(item.p1.last_m15_close_ms,Math.floor(t/900000)*900000);
+  assert.deepEqual(advisoryView(item,t,t,{status:'NORMAL',level:1}),{status:'NORMAL',title:'Нормальний стан'});
   assert.doesNotMatch(JSON.stringify(item.p1),/DO_NOT_EXPOSE|private_signal/);
   assert.equal(advisoryView(item,t,t+300001).status,'UNKNOWN');
 });
@@ -112,7 +110,7 @@ test('malformed native cause and timestamps never invent valid source clocks or 
     last_m1_close_ms:last+60000,last_m5_close_ms:last,last_m15_close_ms:0,
     first_full_post_fill_m15_ms:t+123,clock:{status:'OBSERVED',last_close_ms:last}});
   const item=await read(raw),view=advisoryView(item,t,t);
-  assert.equal(view.status,'UNKNOWN');assert.doesNotMatch(view.reason,/<img|закриється/);
+  assert.equal(view.status,'UNKNOWN');assert.doesNotMatch(JSON.stringify(view),/<img|закриється/);
   assert.equal(Object.hasOwn(item.p1,'last_m1_close_ms'),false);
   assert.equal(Object.hasOwn(item.p1,'last_m5_close_ms'),false);
   assert.equal(Object.hasOwn(item.p1,'last_m15_close_ms'),false);

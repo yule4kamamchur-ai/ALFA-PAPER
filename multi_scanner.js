@@ -1,8 +1,9 @@
 import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261228-rr-floor-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-rr-floor-1';
-import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-rr-floor-p1-detail-1';
+import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-1';
+import { positionRisk } from './live-position-risk.js?v=20261228-live-risk-1';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261228-rr-floor-p1-detail-1";
+import { readPageData } from "./pages-reader.js?v=20261228-live-risk-1";
 import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261228-rr-floor-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
@@ -108,6 +109,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   let livePrices = {};
   let livePriceTs = {};
   let liveChanges = {};
+  const riskTickSegments = new Map(); // active symbol, current M1/M5 only; no synthetic exchange OHLC
   let chart = null;
   let candleSeries = null;
   let priceLines = [];
@@ -399,6 +401,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   function refreshChartStatus() { try{refreshChartNote();}catch(_){} }
   function refreshLiveChart(feed,bar=null) {
     if(feed!==currentFeed())return;
+    if(feed.step===60||feed.step===300)patchPositionRisk(latestData?.instruments?.find(x=>x.symbol===feed.symbol));
     if(!candleSeries||chartFeedKey!==feed.key){
       const item=latestData?.instruments?.find(x=>x.symbol===feed.symbol);
       if(item&&feed.bars.size&&!(feed.interval==='Hour4'&&mergedChartBars(h4SnapshotBars(feed).map(b=>({time:Number(b.t)})),feed).length<2)){renderLevelsChart(item);}
@@ -767,6 +770,100 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       a && a.symbol===item.symbol && a.phase!=='PENDING_LIMIT' && Number(a.side)===Number(item.side) && Number(a.entry)===Number(item.entry));
     return active || null;
   }
+  // Display-only current risk. Do not let a fresh ticker imply that an
+  // obsolete ledger position/stop is still active. No order or scanner writes.
+  function riskPositionFor(item,data=latestData,now=Date.now()) {
+    if(!item||item.phase!=='OPEN'||!openPositionClass(item)||!Array.isArray(data?.instruments)||
+      !data.instruments.includes(item)||data.main_status!=='OK'||!['OK','DEGRADED'].includes(data.health?.status)||
+      isSnapshotStale(data)||!validChartQuoteStamp(data.updated_ts,now))return null;
+    const act=activePositionFor(item,data);
+    if(!act||act.phase!=='OPEN'||!Number.isSafeInteger(act.opened_ts)||act.opened_ts!==item.opened_ts||
+      !validChartQuoteStamp(act.opened_ts,data.updated_ts)||act.side!==item.side||act.entry!==item.entry||act.stop!==item.stop||
+      (act.stop_effective_ts!=null&&!validChartQuoteStamp(act.stop_effective_ts,data.updated_ts))||
+      ![act.entry,act.stop,act.initial_stop].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>0)||
+      (item.initial_stop!=null&&act.initial_stop!==item.initial_stop)||
+      (item.stop_effective_ts!=null&&act.stop_effective_ts!==item.stop_effective_ts))return null;
+    return act;
+  }
+  function riskIdentity(a) { return JSON.stringify([a.symbol,a.opened_ts,a.side,a.entry]); }
+  function pruneRiskSegments(data=latestData,now=Date.now()) {
+    for(const [sym,record] of riskTickSegments){
+      const item=data?.instruments?.find(x=>x.symbol===sym),act=riskPositionFor(item,data,now);
+      if(!act||riskIdentity(act)!==record.identity||!validChartQuoteStamp(record.lastTs,now)||now-record.lastTs>30000)
+        riskTickSegments.delete(sym);
+    }
+  }
+  function recordRiskTick(symbol,price,stamp,now=Date.now()) {
+    const item=latestData?.instruments?.find(x=>x.symbol===symbol),act=riskPositionFor(item,latestData,now);
+    if(!act){riskTickSegments.delete(symbol);return;}
+    if(typeof price!=='number'||!Number.isFinite(price)||price<=0||!validChartQuoteStamp(stamp,now)||
+      now-stamp>30000||stamp<act.opened_ts)return;
+    const identity=riskIdentity(act),old=riskTickSegments.get(symbol);
+    if(old?.identity===identity&&stamp<=old.lastTs)return;
+    const previous=old?.identity===identity&&stamp-old.lastTs<=30000?old:null;
+    const record={identity,lastTs:stamp};
+    for(const [tf,step] of [['M1',60000],['M5',300000]]){
+      const t=Math.floor(stamp/step)*step,prior=previous?.[tf];
+      record[tf]=prior&&prior.t===t?{...prior,h:Math.max(prior.h,price),l:Math.min(prior.l,price),c:price,ts:stamp,samples:prior.samples+1}:
+        {t,o:price,h:price,l:price,c:price,ts:stamp,fromTs:stamp,samples:1,source:'WS_OBSERVED_SEGMENT'};
+    }
+    riskTickSegments.set(symbol,record);
+  }
+  function verifiedRiskQuote(item,act,data,now) {
+    // Scanner provenance allows a quote from within its completed scan,
+    // whereas an independent WS observation must not predate that generation.
+    const after=Math.max(act.opened_ts,act.stop_effective_ts??act.opened_ts);
+    const fresh=ts=>validChartQuoteStamp(ts,now)&&ts>=after&&now-ts<=30000;
+    const quotes=[];
+    const wsTs=livePriceTs[item.symbol],wsPrice=livePrices[item.symbol];
+    if(ws?.readyState===1&&fresh(wsTs)&&wsTs>=data.updated_ts&&posNum(wsPrice)!==null)
+      quotes.push({symbol:item.symbol,price:Number(wsPrice),ts:wsTs,source:'WS',verified:true});
+    if(item.quote_valid===true&&fresh(item.quote_ts)&&posNum(item.price)!==null&&
+      chartQuoteFreshness('SCANNER',item.quote_ts,now,data)==='FRESH')
+      quotes.push({symbol:item.symbol,price:Number(item.price),ts:item.quote_ts,source:'SCANNER',verified:true});
+    return quotes.sort((a,b)=>b.ts-a.ts)[0]??null;
+  }
+  function verifiedRiskSeries(item,act,data,now) {
+    const out=[],selected=currentFeed(),record=riskTickSegments.get(item.symbol);
+    for(const [tf,key,step] of [['M1','1m',60000],['M5','5m',300000]]){
+      const bucket=Math.floor(now/step)*step,snapshot=scannerClosedKlines(item,key,data,now);
+      // Only native scanner-confirmed contiguous closed bars; never promote
+      // a cached forming WS candle to the closed history by the clock alone.
+      if(snapshot.reason!=='VERIFIED'||snapshot.lastClose!==bucket||snapshot.bars.length<15)continue;
+      const closed=snapshot.bars.slice(-15).map(b=>({t:b.t*1000,o:b.o,h:b.h,l:b.l,c:b.c}));
+      let current=null;
+      if(selected?.symbol===item.symbol&&selected.step*1000===step){
+        const source=appliedLiveSource(selected,now,ws?.readyState===1),row=selected.bars.get(bucket/1000),bar=row?.bar;
+        const stamp=source==='WS'?row?.serverTs:source==='REST'?row?.received:null;
+        if(source&&row?.source===source&&bar?.time*1000===bucket&&validChartQuoteStamp(stamp,now)&&
+          stamp>=bucket&&stamp<bucket+step&&now-stamp<=30000&&bucket>=act.opened_ts)
+          current={t:bucket,o:bar.open,h:bar.high,l:bar.low,c:bar.close,ts:stamp,source:source+'_KLINE'};
+      }
+      // Actual first/high/low/latest ticker observations in this position's
+      // current bucket. Not exchange OHLC, never claim a missing segment.
+      if(!current&&record?.identity===riskIdentity(act)){
+        const row=record[tf];
+        if(row?.t===bucket&&row.samples>=2&&row.fromTs>=act.opened_ts&&validChartQuoteStamp(row.ts,now)&&
+           now-row.ts<=30000)current={...row};
+      }
+      if(current)out.push({symbol:item.symbol,tf,verified:true,closed,current});
+    }
+    return out;
+  }
+  function livePositionRisk(item,data=latestData,now=Date.now()) {
+    const act=riskPositionFor(item,data,now);
+    if(!act)return null;
+    const quote=verifiedRiskQuote(item,act,data,now);
+    return positionRisk(act,quote,now,{positionTs:data.updated_ts,
+      tick:act.tick??item.tick,series:quote?verifiedRiskSeries(item,act,data,now):[]});
+  }
+  function patchPositionRisk(item,now=Date.now()) {
+    if(!item||item.phase!=='OPEN'||!openPositionClass(item))return;
+    const risk=livePositionRisk(item,latestData,now);
+    if(item.symbol===selectedSymbol)renderAdvisory($('ms-highlight')?.querySelector('.p1-panel'),item,latestData.updated_ts,now,false,risk);
+    for(const button of document.querySelectorAll('#ms-position-tabs [data-asset]'))
+      if(button.dataset.asset===item.symbol)renderAdvisory(button.querySelector('.p1-tab'),item,latestData.updated_ts,now,true,risk);
+  }
   function positionPnl(item, data=latestData, now=Date.now()) {
     const act=activePositionFor(item,data);
     const base=finiteNumber(act?.pnl_usd);
@@ -891,7 +988,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div><small>ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP</small><strong class="ms-up">${sz.netTp}</strong></div>
       </div>` : ''}
     `;
-    if(openClass) renderAdvisory(card.querySelector('.p1-panel'),item,latestData.updated_ts);
+    if(openClass) {const now=Date.now();renderAdvisory(card.querySelector('.p1-panel'),item,latestData.updated_ts,now,false,livePositionRisk(item,latestData,now));}
   }
 
   function relativeAlphaCell(item) {
@@ -1012,6 +1109,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   let positionTabsKey=null;
   function renderPositionTabs(data){
     const tabs=$('ms-position-tabs');if(!tabs)return;
+    pruneRiskSegments(data);
     const active=(data.instruments||[]).filter(i=>openPositionClass(i));
     const bySymbol=new Map(active.map(i=>[i.symbol,i]));
     const key=JSON.stringify(active.map(i=>[i.symbol,i.short||i.symbol]));
@@ -1026,7 +1124,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     for(const button of tabs.querySelectorAll('[data-asset]')){
       const item=bySymbol.get(button.dataset.asset),pnl=positionPnl(item,data),val=button.querySelector('.atlas-tab-pnl');
       button.dataset.tone=pnl.tone;button.setAttribute('aria-pressed',String(item.symbol===selectedSymbol));
-      renderAdvisory(button.querySelector('.p1-tab'),item,data.updated_ts,Date.now(),true);
+      const now=Date.now();renderAdvisory(button.querySelector('.p1-tab'),item,data.updated_ts,now,true,livePositionRisk(item,data,now));
       val.className='atlas-tab-pnl ms-pnl-'+pnl.tone;val.textContent=tabPnlLabel(pnl);val.title=pnlTitle(pnl);
     }
     tabs.hidden=!active.length;
@@ -1125,7 +1223,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       if (hl) hl.textContent = `${fmtPrice(price, item.tick)} USDT`;
       tickChartPrice(sym, price);
     }
-    patchPositionPnl(item);
+    patchPositionPnl(item);patchPositionRisk(item);
   }
 
   function scheduleWsRetry(code){
@@ -1143,7 +1241,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       for(const symbol of subscriptions)if(!wanted.has(symbol)){
         ws.send(JSON.stringify({method:'unsub.ticker',param:{symbol},gzip:false}));
         subscriptions.delete(symbol);
-        delete livePrices[symbol];delete livePriceTs[symbol];delete liveChanges[symbol];
+        delete livePrices[symbol];delete livePriceTs[symbol];delete liveChanges[symbol];riskTickSegments.delete(symbol);
       }
       for(const symbol of wanted)if(!subscriptions.has(symbol)){
         ws.send(JSON.stringify({method:'sub.ticker',param:{symbol},gzip:false}));
@@ -1184,6 +1282,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
               wsFailures=0;
               livePrices[msg.symbol] = p;
               livePriceTs[msg.symbol] = stamp;
+              recordRiskTick(msg.symbol,p,stamp);
               const rate = Number(msg.data.riseFallRate);
               if (Number.isFinite(rate)) liveChanges[msg.symbol] = rate * 100;
               patchLivePriceDom(msg.symbol, p, Number.isFinite(rate) ? rate * 100 : undefined);
@@ -1196,7 +1295,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         if (wsPingTimer) clearInterval(wsPingTimer);
         const code=Number.isSafeInteger(ev?.code)?ev.code:null;
         wsCloseInfo={code,kind:wsCloseKind(code),at:Date.now()};scheduleWsRetry(code);
-        klineSubscription=null;livePrices={};livePriceTs={};liveChanges={};refreshChartNote();
+        klineSubscription=null;livePrices={};livePriceTs={};liveChanges={};riskTickSegments.clear();refreshChartNote();
         if(latestData)renderAll(true);
       };
       ws.onerror = () => {try {socket.close();} catch (_) {}};
@@ -2345,7 +2444,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         selectedTf=tf;
         tfButtons.forEach(([other,el])=>{if(el) el.setAttribute('aria-pressed',String(tf===other));});
         const item=latestData?.instruments?.find(x=>x.symbol===selectedSymbol);
-        if(item)renderChartFor(item);
+        if(item){renderChartFor(item);patchPositionRisk(item);}
       });
     });
 
