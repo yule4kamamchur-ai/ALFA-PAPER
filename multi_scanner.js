@@ -1734,8 +1734,11 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   }
   function checkSlotAlerts(data) {
     // The authoritative journal also survives page reloads and closed tabs.
-    if(syncNotificationJournal(data)||hasServerJournal)return;
+    if(syncNotificationJournal(data))return;
+    if(hasServerJournal){const kept=evaluationNotices(tradeNotices,data?.main_summary?.evaluation_epoch,data?.updated_ts);if(kept!==tradeNotices&&kept.length!==tradeNotices.length){tradeNotices=kept;refreshTradeEvents();}return;}
     // Compatibility with an old snapshot during the first deployment cycle.
+    const kept=evaluationNotices(tradeNotices,data?.main_summary?.evaluation_epoch,data?.updated_ts);
+    if(kept!==tradeNotices&&kept.length!==tradeNotices.length){tradeNotices=kept;refreshTradeEvents();}
     const snapshot=eventSnapshot(data);
     if(!snapshot||previousEventSnapshot&&snapshot.ts<=previousEventSnapshot.ts)return;
     const events=evaluationNotices(collectTradeEvents(previousEventSnapshot,snapshot),data?.main_summary?.evaluation_epoch,data?.updated_ts).filter(e=>Number(e.when)>=assistantHistoryStart);
@@ -1922,8 +1925,9 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if(originStats){
       const all=historySlotFilter==='ALL'&&historyPeriodFilter==='ALL'&&(epoch===undefined?latestData?.close_origin_stats:epoch?.origins);
       originStats.innerHTML=(epoch===undefined?['MANUAL','BOT']:['MANUAL','BOT','UNKNOWN']).map(k=>{
-        const rr=rows.filter(r=>origin(r)===k), a=all?.[k]||{trades:rr.length,wins:rr.filter(r=>Number(r.net_usd)>0).length,net_usd:rr.reduce((v,r)=>v+Number(r.net_usd||0),0)};
-        return `<div class="ms-hkpi"><small>${k==='MANUAL'?'ЗАКРИТО ВРУЧНУ ЛЮДИНОЮ':k==='BOT'?'ЗАКРИТО БОТОМ':'ПОХОДЖЕННЯ НЕВІДОМЕ'}${all?' · увесь облік':''}</small><strong>${Number(a.trades)||0} уг. · ${fmtSigned(Number(a.net_usd)||0)} USDT</strong></div>`;
+        const rr=rows.filter(r=>origin(r)===k), needsNative=epoch!==undefined&&historySlotFilter==='ALL'&&historyPeriodFilter==='ALL';
+        const a=needsNative?all?.[k]:(all?.[k]||{trades:rr.length,wins:rr.filter(r=>Number(r.net_usd)>0).length,net_usd:rr.reduce((v,r)=>v+Number(r.net_usd||0),0)});
+        return `<div class="ms-hkpi"><small>${k==='MANUAL'?'ЗАКРИТО ВРУЧНУ ЛЮДИНОЮ':k==='BOT'?'ЗАКРИТО БОТОМ':'ПОХОДЖЕННЯ НЕВІДОМЕ'}${all?(epoch===undefined?' · увесь облік':' · поточна оцінювальна сесія'):''}</small><strong>${a?`${Number(a.trades)||0} уг. · ${fmtSigned(Number(a.net_usd)||0)} USDT`:'Невідомо'}</strong></div>`;
       }).join('');
     }
     if(epoch===null){kpis.textContent='Підтверджені показники нової сесії недоступні';tbody.innerHTML='<tr><td colspan="5" class="ms-empty">Очікуємо підтверджену історію нової сесії.</td></tr>';if(originStats)originStats.textContent='';return;}

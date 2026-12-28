@@ -5,6 +5,7 @@ const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const number = x => typeof x === 'number' && Number.isFinite(x) && Math.abs(x) <= 1e14;
 const nonnegative = x => number(x) && x >= 0;
 const count = x => Number.isSafeInteger(x) && x >= 0 && x <= 1e9;
+const closeEnough = (a,b,tol=0.031) => number(a) && number(b) && Math.abs(a-b)<=tol;
 const clock = x => Number.isSafeInteger(x) && x >= 1577836800000 && x < 4102444800000;
 // undefined = not yet introduced by native source. null = introduced but invalid;
 // callers must not silently represent the old cohort as the new one.
@@ -23,7 +24,9 @@ export function projectEvaluationEpoch(summary, asof) {
     !number(summary.equity_usdt) || Math.abs(e.equity_usdt-summary.equity_usdt)>0.011 ||
     !(e.wr_pct === null || (nonnegative(e.wr_pct) && e.wr_pct <= 100)) ||
     !(e.pf === null || nonnegative(e.pf)) ||
-    (e.trades === 0 && (e.wr_pct !== null || e.pf !== null)) ||
+    (e.trades === 0 && (e.wr_pct !== null || e.pf !== null || !closeEnough(e.realised_usdt,0,0.005))) ||
+    !closeEnough(e.balance_usdt-e.starting_balance_usdt,e.realised_usdt,0.02) ||
+    (e.losses>0 && !nonnegative(e.pf)) || (e.wins===0 && e.pf!==null && e.pf!==0) ||
     (e.trades > 0 && (!number(e.wr_pct) || Math.abs(e.wr_pct - 100*e.wins/e.trades) > 0.011)) ||
     (e.losses === 0 && e.pf !== null)) return null;
   const out = Object.fromEntries(['version','status','id','started_ts','starting_balance_usdt','balance_usdt',
@@ -34,12 +37,24 @@ export function projectEvaluationEpoch(summary, asof) {
       r.wins+r.losses>r.trades || !number(r.net_usd) ||
       !nonnegative(r.gross_profit) || !nonnegative(r.gross_loss) ||
       !(r.wr_pct===null||(nonnegative(r.wr_pct)&&r.wr_pct<=100)) ||
-      !(r.pf===null||nonnegative(r.pf))) return null;
+      !(r.pf===null||nonnegative(r.pf)) ||
+      !closeEnough(r.net_usd,r.gross_profit-r.gross_loss,0.02) ||
+      (r.trades===0&&(r.wr_pct!==null||r.pf!==null||r.gross_profit!==0||r.gross_loss!==0)) ||
+      (r.trades>0&&(!number(r.wr_pct)||Math.abs(r.wr_pct-100*r.wins/r.trades)>0.011)) ||
+      (r.gross_loss===0?r.pf!==null:(!nonnegative(r.pf)||Math.abs(r.pf-r.gross_profit/r.gross_loss)>0.021)) ||
+      (r.wins===0&&r.gross_profit!==0) || (r.losses===0&&r.gross_loss!==0)) return null;
     return Object.fromEntries(['trades','wins','losses','net_usd','gross_profit','gross_loss','wr_pct','pf'].map(k=>[k,r[k]]));
   };
   const buckets = ['GROSS_LT2','GROSS_2_TO_LT3','GROSS_3_TO_5','GROSS_GT5','UNKNOWN'];
   const origins = ['BOT','MANUAL','UNKNOWN'];
-  if(record(e.rr_buckets))out.rr_buckets=Object.fromEntries(buckets.map(k=>{
+  const sumsMatch=(group,target)=>Object.values(group).every(Boolean)&&
+    ['trades','wins','losses'].every(k=>Object.values(group).reduce((s,r)=>s+r[k],0)===target[k])&&
+    closeEnough(Object.values(group).reduce((s,r)=>s+r.net_usd,0),target.net_usd);
+  if(record(e.origins)){
+    const group=Object.fromEntries(origins.map(k=>[k,stats(e.origins[k])]));
+    if(sumsMatch(group,{...e,net_usd:e.realised_usdt}))out.origins=group;
+  }
+  if(record(e.rr_buckets)&&out.origins){const group=Object.fromEntries(buckets.map(k=>{
     const r=e.rr_buckets[k], v=stats(r);
     if(!v)return [k,null];
     for(const key of ['planned_net_rr','planned_gross_rr','planned_net_tp','planned_loss']) {
@@ -49,8 +64,8 @@ export function projectEvaluationEpoch(summary, asof) {
       }
     }
     return [k,v];
-  }));
-  if(record(e.origins))out.origins=Object.fromEntries(origins.map(k=>[k,stats(e.origins[k])]));
+  }));if(sumsMatch(group,out.origins.BOT))out.rr_buckets=group;}
+
   return out;
 }
 export function evaluationRows(rows, epoch, asof) {
