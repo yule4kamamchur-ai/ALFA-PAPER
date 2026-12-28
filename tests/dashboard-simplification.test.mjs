@@ -67,3 +67,45 @@ test('signal grid tracks and mobile areas match the four cells; badges wrap insi
   assert.match(css,/\.ms-alpha-badge\s*\{[^}]*white-space:\s*normal/);
   assert.match(css,/\.ms-alpha-badge\s*\{[^}]*overflow-wrap:\s*anywhere/);
 });
+
+test('XRP 23:33 passive baseline risk never appears as an Active PAPER decision',()=>{
+  const ui=client();
+  const preview={tp:.7872,net_tp_usd:12.642105590288484,planned_loss_usd:8.395925981626416,
+    entry:.7661,stop:.7546,rr:1.83478260869566,reason:'ALFA_CLEAN_BASELINE_OBSERVATION_ONLY',
+    final_admission_status:'NOT_EVALUATED',eligible:false,money_ok:false};
+  const item={symbol:'XRP_USDT',label:'XRP',short:'XRP',side:0,status:'WATCH',price:.767,tick:.0001,
+    analysis_fresh:true,quote_valid:true,candidate_count:12,rejection_codes:['ALFA_CLEAN_BASELINE_OBSERVATION_ONLY'],
+    v168_best_potential:preview};
+  const data={updated_ts:now,health:{status:'OK'}};
+  ui.highlight(item,data);
+  assert.match(ui.card.innerHTML,/Лише дослідницький сценарій — не рішення Active PAPER/);
+  assert.doesNotMatch(ui.card.innerHTML,/0\.787200|12\.64 USDT|8\.40 USDT|class="ms-hl-levels"/);
+  // Cached / sanitized worker payloads historically omitted provenance.
+  for(const reason of ['ALFA_CLEAN_PROFILE_ROUTE_BLOCKED','ALFA_PRIMARY_NET_TP_LT_10','UNRECOGNIZED_PREVIEW']){
+    ui.highlight({...item,rejection_codes:[reason],v168_best_potential:{tp:preview.tp,net_tp_usd:preview.net_tp_usd,planned_loss_usd:preview.planned_loss_usd}},data);
+    assert.doesNotMatch(ui.card.innerHTML,/0\.787200|12\.64 USDT|8\.40 USDT|class="ms-hl-levels"/);
+    if(reason==='ALFA_CLEAN_PROFILE_ROUTE_BLOCKED')assert.match(ui.card.innerHTML,/Маршрут поза профілем Active PAPER/);
+    if(reason==='ALFA_PRIMARY_NET_TP_LT_10')assert.match(ui.card.innerHTML,/Чистий TP нижче фінального мінімуму PAPER 10 USDT/);
+  }
+});
+
+test('native READY and open positions keep actual levels and persisted economics, not preview fields',()=>{
+  const ui=client(),base={symbol:'XRP_USDT',label:'XRP',short:'XRP',status:'READY',side:1,order_type:'LIMIT',
+    entry:.7661,stop:.7561,tp:.79,tick:.0001,price:.767,quote_valid:true,analysis_fresh:true,valid:true,
+    sizing:{position_usdt:500,contracts:500,v168_leverage:5,v168_margin_usd:100,portfolio_reserved_risk_usd:6.64,v168_net_tp_usd:11.23},
+    v168_best_potential:{tp:.7872,net_tp_usd:12.642105590288484,planned_loss_usd:8.395925981626416}};
+  const data={updated_ts:now,health:{status:'OK'},main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1'},portfolio:{risk_usd:15}};
+  for(const item of [base,{...base,status:'IN_TRADE',phase:'PENDING_LIMIT'},{...base,status:'IN_TRADE',phase:'OPEN'}]){
+    ui.highlight(item,{...data,cm_slot:{active:item}});
+    assert.match(ui.card.innerHTML,/class="ms-hl-levels"/);
+    assert.match(ui.card.innerHTML,/0\.7561/);
+    assert.match(ui.card.innerHTML,/−6\.64 USDT/);
+    assert.match(ui.card.innerHTML,/\+11\.23 USDT/);
+    assert.doesNotMatch(ui.card.innerHTML,/0\.787200|12\.64 USDT|8\.40 USDT/);
+  }
+});
+
+test('research-only target detail explicitly marks baseline and unverified previews',()=>{
+  assert.match(source,/Дослідницький preview \(ліміт 100 USDT, до 5×\), не рішення Active PAPER/);
+  assert.match(source,/Дослідницький preview, не рішення Active PAPER/);
+});
