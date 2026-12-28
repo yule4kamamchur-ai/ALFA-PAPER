@@ -26,7 +26,7 @@ export function projectEvaluationEpoch(summary, asof) {
     !(e.pf === null || nonnegative(e.pf)) ||
     (e.trades === 0 && (e.wr_pct !== null || e.pf !== null || !closeEnough(e.realised_usdt,0,0.005))) ||
     !closeEnough(e.balance_usdt-e.starting_balance_usdt,e.realised_usdt,0.02) ||
-    (e.losses>0 && !nonnegative(e.pf)) || (e.wins===0 && e.pf!==null && e.pf!==0) ||
+    (e.wins===0 && e.pf!==null && e.pf!==0) ||
     (e.trades > 0 && (!number(e.wr_pct) || Math.abs(e.wr_pct - 100*e.wins/e.trades) > 0.011)) ||
     (e.losses === 0 && e.pf !== null)) return null;
   const out = Object.fromEntries(['version','status','id','started_ts','starting_balance_usdt','balance_usdt',
@@ -42,7 +42,7 @@ export function projectEvaluationEpoch(summary, asof) {
       (r.trades===0&&(r.wr_pct!==null||r.pf!==null||r.gross_profit!==0||r.gross_loss!==0)) ||
       (r.trades>0&&(!number(r.wr_pct)||Math.abs(r.wr_pct-100*r.wins/r.trades)>0.011)) ||
       (r.gross_loss===0?r.pf!==null:(!nonnegative(r.pf)||Math.abs(r.pf-r.gross_profit/r.gross_loss)>0.021)) ||
-      (r.wins===0&&r.gross_profit!==0) || (r.losses===0&&r.gross_loss!==0)) return null;
+      (r.wins===0?r.gross_profit!==0:r.gross_profit<=0) || (r.losses===0?r.gross_loss!==0:r.gross_loss<=0)) return null;
     return Object.fromEntries(['trades','wins','losses','net_usd','gross_profit','gross_loss','wr_pct','pf'].map(k=>[k,r[k]]));
   };
   const buckets = ['GROSS_LT2','GROSS_2_TO_LT3','GROSS_3_TO_5','GROSS_GT5','UNKNOWN'];
@@ -52,8 +52,14 @@ export function projectEvaluationEpoch(summary, asof) {
     closeEnough(Object.values(group).reduce((s,r)=>s+r.net_usd,0),target.net_usd);
   if(record(e.origins)){
     const group=Object.fromEntries(origins.map(k=>[k,stats(e.origins[k])]));
-    if(sumsMatch(group,{...e,net_usd:e.realised_usdt}))out.origins=group;
+    if(sumsMatch(group,{...e,net_usd:e.realised_usdt})){
+      const gp=Object.values(group).reduce((s,r)=>s+r.gross_profit,0),gl=Object.values(group).reduce((s,r)=>s+r.gross_loss,0);
+      const expected=gl>1e-7?gp/gl:null; // identical native epoch PF threshold
+      if(expected===null?e.pf!==null:(!nonnegative(e.pf)||!closeEnough(e.pf,expected,0.021)))return null;
+      out.origins=group;
+    }
   }
+  if(e.losses>0&&!out.origins){if(e.pf===null)return null;out.pf=null;}
   if(record(e.rr_buckets)&&out.origins){const group=Object.fromEntries(buckets.map(k=>{
     const r=e.rr_buckets[k], v=stats(r);
     if(!v)return [k,null];
@@ -64,7 +70,8 @@ export function projectEvaluationEpoch(summary, asof) {
       }
     }
     return [k,v];
-  }));if(sumsMatch(group,out.origins.BOT))out.rr_buckets=group;}
+  }));if(sumsMatch(group,out.origins.BOT)&&['gross_profit','gross_loss'].every(k=>
+    closeEnough(Object.values(group).reduce((sum,r)=>sum+r[k],0),out.origins.BOT[k])))out.rr_buckets=group;}
 
   return out;
 }

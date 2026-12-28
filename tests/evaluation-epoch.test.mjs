@@ -115,3 +115,16 @@ test('actual compatibility notification path drops old notices even with no new 
     assert.deepEqual(invalid.tradeNotices,[]);
   }
 });
+
+test('top PF reconciles verified origin gross profits/losses; contradictory PF is not displayed',()=>{
+  const row={trades:2,wins:1,losses:1,net_usd:0,gross_profit:7,gross_loss:7,wr_pct:50,pf:1};
+  const earned={...epoch,trades:2,wins:1,losses:1,realised_usdt:0,wr_pct:50,pf:1,
+    origins:{BOT:row,MANUAL:zero,UNKNOWN:zero},
+    rr_buckets:{...epoch.rr_buckets,GROSS_2_TO_LT3:row}};
+  const p=e=>projectEvaluationEpoch({...raw.main_summary,evaluation_epoch:e},asof);
+  assert.equal(p(earned).pf,1);
+  assert.equal(p({...earned,pf:20}),null);
+  assert.equal(p({...earned,origins:{BOT:row}}).pf,null);
+  const altered={...row,gross_profit:8,gross_loss:8};
+  assert.equal(Object.hasOwn(p({...earned,rr_buckets:{...earned.rr_buckets,GROSS_2_TO_LT3:altered}}),'rr_buckets'),false);
+});
