@@ -111,49 +111,31 @@ export function projectAdvisories(raw, atlas) {
   }
 }
 
-const kyiv=new Intl.DateTimeFormat('uk-UA',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',
-  hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-export function advisoryView(item, ts, now=Date.now()) {
-  if(!open(item)) return null;
-  const row=item.p1;
-  const dated=Number.isSafeInteger(ts) && ts>0 && ts<4102444800000;
-  const stale=!dated || now<ts || now-ts>300000;
-  const matched=dated&&valid(row)&&row.asof_ms===ts;
-  const [status,title,baseReason]=!stale && matched ? labels[row.reason] : labels.DATA_UNKNOWN;
-  const native=matched?nativeDetails(row,item,ts):{};
-  let reason=baseReason;
-  if(stale)reason='Очікуємо свіжих даних сканера.';
-  else if(status==='UNKNOWN'&&matched){
-    reason=native.detail_reason?details[native.detail_reason]+' ('+native.detail_reason+')':
-      'Нативний статус DATA_UNKNOWN; точну причину джерело не надало.';
-    if(native.first_full_post_fill_m15_ms!==undefined)reason+=' Перша повна M15 закриється '+kyiv.format(native.first_full_post_fill_m15_ms)+' · Київ.';
-  } else if(status==='UNKNOWN')reason='Запис оцінки позиції не підтверджено.';
-  const notes=[];
-  if(status!=='UNKNOWN'&&row.clock_status==='DATA_UNKNOWN')notes.push('Лише структура · неповна історія M1 від входу');
-  if(matched&&Number.isFinite(now)&&now>=ts)for(const [key,tf] of clockFields){
-    const t=native[key];if(t===undefined)continue;
-    const age=Math.floor((now-t)/1000), unit=age<60?age+' с':Math.floor(age/60)+' хв '+age%60+' с';
-    notes.push(tf+' останнє закриття '+kyiv.format(t)+' · вік '+unit);
-  }
-  return {status,title,time:dated?kyiv.format(ts)+' · Київ':'Час невідомий',
-    reason,note:notes.join(' | ')};
+// The native structural receipt remains projected for read-only provenance.
+// It can never override the live-price risk title, and no stale structural
+// assessment is displayed as if current.
+const liveTitles=Object.freeze({
+  NORMAL:['Звичайний відкат',1], WEAKENING:['Ослаблення структури',2],
+  HIGH_RISK:['Високий ризик SL',3], CRITICAL:['Критично: біля SL',4],
+  UNKNOWN:['Оцінка ризику недоступна',null]
+});
+export function advisoryView(item,ts,now=Date.now(),risk=null) {
+  if(!open(item))return null;
+  const fresh=Number.isSafeInteger(ts)&&ts>0&&Number.isSafeInteger(now)&&now>=ts&&now-ts<=300000;
+  const status=fresh&&risk&&typeof risk.status==='string'&&Object.hasOwn(liveTitles,risk.status)&&
+    risk.level===liveTitles[risk.status][1]?risk.status:'UNKNOWN';
+  return {status,title:liveTitles[status][0]};
 }
 
-// Static markup, textContent only. Never insert a server message or raw ID.
-export const advisoryCard='<section class="p1-panel" role="status" aria-label="Оцінка угоди">'+
-  '<div><strong class="p1-title"></strong><span class="p1-time"></span></div>'+
-  '<div class="p1-reason"></div><div class="p1-note"></div>'+
-  '<div class="p1-policy">Оцінка не закриває угоду автоматично.</div></section>';
-
-export function renderAdvisory(el,item,ts,now=Date.now(),compact=false) {
-  if(!el) return;
-  const view=advisoryView(item,ts,now);
+// Title only; textContent never interprets a native string or HTML.
+export const advisoryCard='<section class="p1-panel" role="status" aria-label="Оцінка ризику угоди">'+
+  '<strong class="p1-title"></strong></section>';
+export function renderAdvisory(el,item,ts,now=Date.now(),compact=false,risk=null) {
+  if(!el)return;
+  const view=advisoryView(item,ts,now,risk);
   el.hidden=!view;
-  if(!view) return;
+  if(!view)return;
   el.dataset.p1=view.status;
-  if(compact){el.textContent=view.title;return;}
-  for(const key of ['title','time','reason','note']){
-    const node=el.querySelector('.p1-'+key);
-    if(node.textContent!==view[key]) node.textContent=view[key];
-  }
+  const node=compact?el:el.querySelector('.p1-title');
+  if(node&&node.textContent!==view.title)node.textContent=view.title;
 }
