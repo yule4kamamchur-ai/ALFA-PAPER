@@ -1,4 +1,4 @@
-import { paperSetupsView } from './paper-setups.js?v=20261228-setups-1';
+import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261228-rr-floor-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-rr-floor-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-1';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
@@ -2053,6 +2053,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
 
   function renderQuarantineSummary() {
     const el = $('ms-quarantine-count'), sub = $('ms-quarantine-sub');
+    const economics=$('ms-paper-economics');if(economics)economics.textContent=paperEconomicsLabel(latestData?.main_summary?.clean_profile);
     if (!el && !sub) return;
     const v=currentPaperSetups();
     if(el){el.textContent=v?`Дозволено: ${v.count}`:'Очікуємо дані';el.className=v?'ms-up':'';}

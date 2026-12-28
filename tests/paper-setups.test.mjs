@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {projectCleanProfile,paperSetupsView} from '../paper-setups.js';
+import {projectCleanProfile,paperSetupsView,paperEconomicsLabel} from '../paper-setups.js';
 import {projectAtlasData,MAX_PAIRS,isPaperSymbol} from '../worker/atlas-data.js';
 import {projectPublicRuntime} from '../worker/handler.js';
 const routes=['BREAKOUT_RETEST','LIQUIDITY_SWEEP','SMC_FVG','SMC_ORDER_BLOCK','SMC_SWEEP_MSS'];
@@ -36,6 +36,15 @@ test('native runtime projection exposes only validated profile without changing 
   const after=project(raw);
   assert.deepEqual(after.main_summary.clean_profile,profile);assert.doesNotMatch(JSON.stringify(after),/NOT_PUBLIC/);
   delete after.main_summary.clean_profile;assert.deepEqual(after,before);
+  const enabled={...profile,economics_policy:'ALFA_PRIMARY_CLEAN_COST_ROUNDING_V2',gross_rr_floor_low_cost:1.70,
+    max_native_cost_r:.12,exception_max_all_in_usd:8.25,max_risk_usd:7.50,target_risk_usd:4.50};
+  raw.main_summary.clean_profile={...enabled,secret:'NOT_PUBLIC'};
+  const economicsView=project(raw);
+  assert.deepEqual(economicsView.main_summary.clean_profile,enabled);
+  assert.doesNotMatch(JSON.stringify(economicsView),/NOT_PUBLIC/);
+  delete economicsView.main_summary.clean_profile;assert.deepEqual(economicsView,before);
+  raw.main_summary.clean_profile={...enabled,max_native_cost_r:0.13};
+  assert.deepEqual(project(raw).main_summary.clean_profile,profile);
 });
 test('display card and clickable modal use only the native five routes',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -55,4 +64,38 @@ test('display card and clickable modal use only the native five routes',()=>{
   context.render({main_summary:{},quarantine_monitor:monitor});
   assert.match(nodes['ms-quarantine-count'].textContent,/Очікуємо дані/);
   assert.doesNotMatch(nodes['ms-quarantine-routes'].innerHTML,/MEMORY_RETEST|SMC_FVG/);
+});
+
+const economics={economics_policy:'ALFA_PRIMARY_CLEAN_COST_ROUNDING_V2',gross_rr_floor_low_cost:1.70,
+  max_native_cost_r:.12,exception_max_all_in_usd:8.25,max_risk_usd:7.50,target_risk_usd:4.50};
+test('conditional clean-profile economics requires exact enabled native schema and is never a global limit',()=>{
+  const on={...profile,...economics,private:'NOT_PUBLIC'};
+  const view=projectCleanProfile(on);
+  assert.deepEqual(view,{...profile,...economics});assert.deepEqual(projectCleanProfile(view),view);
+  const label=paperEconomicsLabel(view);
+  assert.match(label,/звичайний Gross RR ≥ 2\.00/);
+  assert.match(label,/1\.70 лише за підтвердженого максимуму витрат SL\/TP ≤ 0\.12 R/);
+  assert.match(label,/природного TP без підгонки/);
+  assert.match(label,/8\.25 USDT з усіма витратами лише мінімальний виняток/);
+  assert.match(label,/портфель ≤ 15 USDT/);
+  for(const bad of [undefined,null,profile,{...on,economics_policy:'OTHER'},{...on,max_native_cost_r:'0.12'},
+    {...on,gross_rr_floor_low_cost:1.6},{...on,exception_max_all_in_usd:9},{...on,max_risk_usd:8.25},{...on,target_risk_usd:5}]){
+    assert.match(paperEconomicsLabel(bad),/не підтверджено/);
+    assert.doesNotMatch(paperEconomicsLabel(bad),/1\.70|8\.25/);
+    if(bad?.version===profile.version)assert.deepEqual(projectCleanProfile(bad),profile);
+  }
+});
+test('actual dashboard renders conditional economics only from projected native profile',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const source=readFileSync(new URL('../multi_scanner.js',import.meta.url),'utf8');
+  assert.match(html,/id="ms-paper-economics"/);
+  const nodes=Object.fromEntries(['ms-paper-economics','ms-quarantine-count','ms-quarantine-sub'].map(x=>[x,{}]));
+  const context={paperSetupsView,paperEconomicsLabel,MAX_PAIRS,isPaperSymbol,window:{},document:{getElementById:id=>nodes[id]||null,querySelector:()=>null}};
+  vm.runInNewContext(source.replace(/^import .*$/gm,'').split("  if (document.readyState === 'loading')")[0]+
+    'globalThis.render=(d)=>{latestData=d;renderQuarantineSummary();};})();',context);
+  context.render({main_summary:{clean_profile:projectCleanProfile({...profile,...economics})},quarantine_monitor:monitor});
+  assert.match(nodes['ms-paper-economics'].textContent,/1\.70 лише/);
+  context.render({main_summary:{clean_profile:profile},quarantine_monitor:monitor});
+  assert.match(nodes['ms-paper-economics'].textContent,/не підтверджено/);
+  assert.doesNotMatch(nodes['ms-paper-economics'].textContent,/1\.70|8\.25/);
 });
