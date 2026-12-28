@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="./live_terminal.css?v=20261227-ui-1">
 <link rel="stylesheet" href="./p1-advisory.css?v=20261228-1">
 <script defer src="./chart-lib.js"></script>
-<script type="module" src="./multi_scanner.js?v=20261228-eval-1"></script>
+<script type="module" src="./multi_scanner.js?v=20261228-setups-1"></script>
 </head>
 <body class="bzu-multi-clean atlas-studio">
 
@@ -118,8 +118,8 @@
     <strong id="ms-day-week">—</strong>
     <small id="ms-day-week-sub" class="muted">Очікуємо історію</small>
   </div>
-  <div id="ms-quarantine-btn" class="ms-daily-cell ms-quarantine-clickable" role="button" tabindex="0" title="Активні сетапи та журнал карантину (перевірка в Shadow)">
-    <small>КАРАНТИН <span class="ms-hist-link">Журнал ↗</span></small>
+  <div id="ms-quarantine-btn" class="ms-daily-cell ms-quarantine-clickable" role="button" tabindex="0" title="Дозволені маршрути активного PAPER-профілю">
+    <small>АКТИВНІ СЕТАПИ <span class="ms-hist-link">Перелік ↗</span></small>
     <strong id="ms-quarantine-count">—</strong>
     <small id="ms-quarantine-sub" class="muted">Очікуємо дані</small>
   </div>
@@ -178,36 +178,20 @@
   <div class="ms-modal">
     <div class="ms-modal-head">
       <div>
-        <h2 id="ms-quarantine-title">Карантин сетапів · Atlas</h2>
-        <p class="muted" id="ms-quarantine-subtitle">Активні сетапи, перевірка в Shadow та журнал переходів (Київ)</p>
+        <h2 id="ms-quarantine-title">Активні сетапи · PAPER</h2>
+        <p class="muted" id="ms-quarantine-subtitle">Дозволені маршрути активного профілю PAPER</p>
       </div>
-      <button type="button" id="ms-quarantine-close" class="ms-modal-close" aria-label="Закрити карантин">✕</button>
+      <button type="button" id="ms-quarantine-close" class="ms-modal-close" aria-label="Закрити перелік сетапів">✕</button>
     </div>
     <div id="ms-quarantine-kpis" class="ms-history-kpis"></div>
-    <h3 class="ms-q-section-title">Журнал карантину (дата та час · Київ)</h3>
-    <div class="ms-history-table-wrap" style="max-height:240px;margin-bottom:14px">
-      <table class="ms-hist-table">
-        <thead>
-          <tr>
-            <th>Дата / Час (Київ)</th>
-            <th>Сетап</th>
-            <th>Подія</th>
-            <th>Причина / Статистика</th>
-          </tr>
-        </thead>
-        <tbody id="ms-quarantine-events">
-          <tr><td colspan="4" class="ms-empty">Подій карантину ще не зафіксовано.</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <h3 class="ms-q-section-title">Поточний стан усіх сетапів</h3>
+    <h3 class="ms-q-section-title">Дозволені сетапи PAPER</h3>
     <div class="ms-history-table-wrap">
       <table class="ms-hist-table">
         <thead>
           <tr>
             <th>Сетап / За що відповідає</th>
             <th>Статус</th>
-            <th>Калібровка</th>
+            <th>Режим</th>
             <th>Деталі</th>
           </tr>
         </thead>

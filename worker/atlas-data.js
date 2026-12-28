@@ -1,3 +1,4 @@
+import { projectCleanProfile } from '../paper-setups.js?v=20261228-setups-1';
 import { projectEvaluationEpoch } from '../evaluation-epoch.js?v=20261228-eval-1';
 import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
@@ -213,6 +214,7 @@ function alfaAtlasProjection(snapshot) {
     const epoch=projectEvaluationEpoch(m,asof);
     const main_summary={mode:"PAPER_SEPARATE_ACCOUNT",asof_ts:asof,started_ts:started,...ns(m,sumKeys),
       ...(epoch!==undefined?{evaluation_epoch:epoch}:{}),
+      ...(m.clean_profile!==undefined?{clean_profile:projectCleanProfile(m.clean_profile)}:{}),
       ...(k(m.financial_session?.id)?{financial_session_id:k(m.financial_session.id)}:{}),
       ...(typeof n(m.scan_mdd_usdt)==="number"&&m.scan_mdd_usdt>=0?{scan_mdd_usdt:m.scan_mdd_usdt}:{}),
       ...bs(m,"allow_new quiet_hours_active weekly_full over_cap"),
