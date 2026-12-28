@@ -1,8 +1,8 @@
 import { paperSetupsView } from './paper-setups.js?v=20261228-setups-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-eval-1';
-import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-1';
+import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-p1-detail-1';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261228-setups-1";
+import { readPageData } from "./pages-reader.js?v=20261228-p1-detail-1";
 import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261228-setups-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
@@ -203,30 +203,6 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     M1_NO_M5_CONTEXT:'Ранній сигнал ще не підтверджений', M1_WEAK_REVERSAL:'Слабкий сигнал розвороту',
     LOW_EVIDENCE_SCORE:'Недостатньо ознак для входу', GEOMETRY_OR_EXECUTION:'Непридатні умови входу',
   };
-  function _findReversalRisk(obj) {
-    if (!obj || obj.phase === 'PENDING_LIMIT') return null;
-    if (obj.v177_reversal_risk != null && Number.isFinite(Number(obj.v177_reversal_risk))) return Number(obj.v177_reversal_risk);
-    const sym = obj.symbol;
-    if (!sym || typeof latestData !== 'object' || !latestData) return null;
-    const cands = [
-      latestData.cm_slot?.active,
-      ...(Array.isArray(latestData.cm_slot?.active_positions) ? latestData.cm_slot.active_positions : []),
-      ...(Array.isArray(latestData.parallel_v164?.accounts?.V168_PROFIT_5_7?.open_positions) ? latestData.parallel_v164.accounts.V168_PROFIT_5_7.open_positions : []),
-    ];
-    for (const c of cands) {
-      if (c && c.symbol === sym && c.phase !== 'PENDING_LIMIT' && c.v177_reversal_risk != null && Number.isFinite(Number(c.v177_reversal_risk))) {
-        return Number(c.v177_reversal_risk);
-      }
-    }
-    return null;
-  }
-  function reversalRiskHtml(obj) {
-    const raw = _findReversalRisk(obj);
-    if (raw == null) return '';
-    const pct = Math.max(0, Math.min(100, Math.round(raw)));
-    const col = pct >= 65 ? '#dc2626' : pct >= 35 ? '#d97706' : '#16a34a';
-    return `<span style="color:${col};font-weight:600">Ризик розвороту: ${pct}%</span>`;
-  }
   function twoStepLimitText(obj) {
     if (!obj || !obj.v177_two_step_limit || obj.phase !== 'PENDING_LIMIT') return '';
     const tick = obj.tick || 0.01;
@@ -332,8 +308,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     const protection=r.retention_shortfall?'Ціна вже відкотилася; повний захист недоступний':r.retention_target_pct?'Ціль захисту '+r.retention_target_pct+'%':'Початковий захист';
     const protectedHtml=`<div class="ms-sizing-bar ms-runner-grid ms-runner-protected"><div><small>ЗАХИЩЕНО ЗА SL</small><strong>${usd(r.protected_net_usd)} · ${Number(r.retention_actual_pct||0).toFixed(0)}%</strong><small>${escapeHtml(protection)}</small></div></div>`;
     const release=`<p class="ms-portfolio">${escapeHtml(runnerRelease1713[item.v1713_release_status]||'Ризиковий бюджет: перевірка')}</p>`;
-    const _rr=reversalRiskHtml(item);
-    if(item.v1715_decision)return `<div class="ms-position-meta">${positionDecision1715(item,r)}${_rr?`<div style="margin-top:4px">${_rr}</div>`:""}${protectedHtml}</div>${release}`;
+    if(item.v1715_decision)return `<div class="ms-position-meta">${positionDecision1715(item,r)}${protectedHtml}</div>${release}`;
     return `<div class="ms-sizing-bar ms-runner-grid"><div><small>ІМПУЛЬС</small><strong class="${cls}">${escapeHtml(runnerStates1713[r.impulse]||'—')}</strong>${r.exit_pending?'<small>Очікуємо свіжу ціну для виходу</small>':''}</div><div><small>НАСТУПНА ЦІЛЬ</small><strong>${escapeHtml(target)}</strong><small>${escapeHtml(targetNote)}</small>${r.initial_target_reached?'<small>Перший орієнтир досягнуто ✓</small>':''}</div></div>${protectedHtml}${release}`;
   }
   // V17.1.7: display-only market feed. The scanner's closed candles and
@@ -900,7 +875,6 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       ${openClass && item.grandfathered_5_7 ? '<p class="ms-position-stale">Позиція попереднього розміру. Нові входи обмежені поточною маржею.</p>' : ''}
       ${decision.actionable ? hlBannerHtml : ''}
       ${openClass && item.v171_runner && !item.be_armed && Number(item.profit_lock_trigger_price)>0 ? `<p class="ms-portfolio">Profit Lock: +${Number(item.profit_lock_trigger_r??1.5).toFixed(2)}R при ${fmtPrice(item.profit_lock_trigger_price,item.tick)} · досягнуто ${Number(item.profit_lock_peak_r||0).toFixed(2)}R</p>`:''}
-      ${openClass && item.phase !== 'PENDING_LIMIT' && reversalRiskHtml(item) ? `<p class="ms-portfolio" style="margin-top:2px">${reversalRiskHtml(item)}</p>` : ''}
       ${decision.showLevels && !isSnapshotStale(latestData) ? runnerInfo1713(item) : ''}
       ${decision.showLevels ? `
       <div class="ms-hl-levels">
@@ -1313,8 +1287,6 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       badge.textContent = `${act.tp1_hit ? `TP1 ${Math.round(100*Number(act.partial_pct ?? .5))}% ✓ · ` : 'В УГОДІ · '}${fmtSigned(pnlR)} R (${fmtSigned(pnlUsd)} USDT)`;
       title.textContent = `${act.label} · ${sideTxt} @ ${fmtPrice(entry, tick)} USDT`;
       sub.textContent = `Ціна ${fmtPrice(curP, tick)} · SL ${fmtPrice(stop, tick)}${act.tp1_enabled && act.tp1 && !act.tp1_hit ? ' · TP1 ' + fmtPrice(act.tp1, tick) : ''} · ${act.v171_runner?'Орієнтир':'TP'} ${fmtPrice(tp, tick)}${act.v171_runner ? ' · Runner (без фіксованого TP)' : act.tp1_hit ? ` · Runner ${100-Math.round(100*Number(act.partial_pct ?? .5))}%` : act.stale_tightened ? ' · Тайм-стоп SL' : act.trail_reason ? ' · Структурний SL' : act.be_armed ? ' · Б/У' : ''}`;
-      const rrHtml = reversalRiskHtml(act);
-      if (rrHtml) sub.innerHTML = `${escapeHtml(sub.textContent)} · ${rrHtml}`;
       _renderSlotActionBanner(alertEl, act);
     } else {
       card.classList.add('ms-slot-free');

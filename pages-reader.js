@@ -1,4 +1,4 @@
-import { projectAdvisories } from './p1-advisory.js?v=20261228-1';
+import { projectAdvisories } from './p1-advisory.js?v=20261228-p1-detail-1';
 import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js?v=20261228-setups-1';
 import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20261228-setups-1';
 
