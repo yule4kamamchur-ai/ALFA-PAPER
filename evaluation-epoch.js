@@ -85,7 +85,25 @@ export function projectEvaluationEpoch(summary, asof) {
     const group=rrGroup(e.rr_floor_bands,floorKeys), prior=out.rr_buckets;
     const combine=(keys,src)=>Object.fromEntries(['trades','wins','losses','net_usd','gross_profit','gross_loss']
       .map(k=>[k,keys.reduce((sum,key)=>sum+src[key][k],0)]));
-    if(rrSumsMatch(group,out.origins.BOT)&&
+    const floorWitness=(k,r)=>{
+      if(!r)return false;
+      const n=r.planned_gross_rr_n, mean=r.planned_gross_rr_mean;
+      if(!count(n)||n>r.trades)return false;
+      if(k==='UNKNOWN')return n===0&&mean===null;
+      // Every known group, including the native legacy unsplit residual,
+      // carries one frozen gross witness per closed record.
+      if(n!==r.trades)return false;
+      if(n===0)return mean===null;
+      if(!number(mean)||mean<=0)return false;
+      // Decimal exact classification is native; allow only insignificant
+      // conversion error around the two boundaries, not display rounding.
+      const eps=1e-12;
+      if(k==='GROSS_1_70_TO_LT2')return mean>=1.70-eps&&mean<2+eps;
+      if(k==='GROSS_GE2')return mean>=2-eps;
+      if(k==='GROSS_LT1_70')return mean<1.70+eps;
+      return mean<2+eps; // LEGACY_LT2_UNSPLIT
+    };
+    if(rrSumsMatch(group,out.origins.BOT)&&floorKeys.every(k=>floorWitness(k,group[k]))&&
       rrSumsMatch({a:group.GROSS_1_70_TO_LT2,b:group.GROSS_LT1_70,c:group.LEGACY_LT2_UNSPLIT},prior.GROSS_LT2)&&
       rrSumsMatch({all:group.GROSS_GE2},combine(['GROSS_2_TO_LT3','GROSS_3_TO_5','GROSS_GT5'],prior))&&
       rrSumsMatch({unknown:group.UNKNOWN},prior.UNKNOWN))out.rr_floor_bands=group;

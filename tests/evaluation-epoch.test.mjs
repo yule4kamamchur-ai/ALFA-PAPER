@@ -129,7 +129,7 @@ test('top PF reconciles verified origin gross profits/losses; contradictory PF i
   assert.equal(Object.hasOwn(p({...earned,rr_buckets:{...earned.rr_buckets,GROSS_2_TO_LT3:altered}}),'rr_buckets'),false);
 });
 
-const floorZero=Object.fromEntries(['GROSS_1_70_TO_LT2','GROSS_GE2','GROSS_LT1_70','UNKNOWN','LEGACY_LT2_UNSPLIT'].map(k=>[k,{...zero}]));
+const floorZero=Object.fromEntries(['GROSS_1_70_TO_LT2','GROSS_GE2','GROSS_LT1_70','UNKNOWN','LEGACY_LT2_UNSPLIT'].map(k=>[k,{...zero,planned_gross_rr_n:0,planned_gross_rr_mean:null}]));
 test('additive native floor bands: old source is unknown, exact zero source is observed',()=>{
   const p=e=>projectEvaluationEpoch({...raw.main_summary,evaluation_epoch:e},asof);
   const old=p(epoch);
@@ -147,8 +147,9 @@ test('floor bands reconcile BOT only, preserve older unsplit history, reject swa
     wr_pct:w+l?100*w/(w+l):null,pf:gl?gp/gl:null});
   const low=stat(1,0,10,0),high=stat(1,0,15,0),below=stat(0,1,0,3),
     unknown=stat(0,1,0,2),legacy=stat(0,1,0,4),bot=stat(2,3,25,9);
-  const split={GROSS_1_70_TO_LT2:{...low,planned_net_rr_n:1,planned_net_rr_mean:1.5,private:'MUST_NOT_LEAK'},
-    GROSS_GE2:high,GROSS_LT1_70:below,UNKNOWN:unknown,LEGACY_LT2_UNSPLIT:legacy};
+  const witness=(row,rr)=>({...row,planned_gross_rr_n:rr===null?0:row.trades,planned_gross_rr_mean:rr});
+  const split={GROSS_1_70_TO_LT2:{...witness(low,1.7),planned_net_rr_n:1,planned_net_rr_mean:1.5,private:'MUST_NOT_LEAK'},
+    GROSS_GE2:witness(high,2),GROSS_LT1_70:witness(below,1.6),UNKNOWN:witness(unknown,null),LEGACY_LT2_UNSPLIT:witness(legacy,1.8)};
   const earned={...epoch,starting_balance_usdt:cash,balance_usdt:cash+16,equity_usdt:cash+16,
     trades:5,wins:2,losses:3,realised_usdt:16,wr_pct:40,pf:25/9,
     origins:{BOT:bot,MANUAL:zero,UNKNOWN:zero},
@@ -164,7 +165,14 @@ test('floor bands reconcile BOT only, preserve older unsplit history, reject swa
   assert.doesNotMatch(JSON.stringify(good),/MUST_NOT_LEAK/);
   for(const bad of [{...split,GROSS_GE2:low,GROSS_1_70_TO_LT2:high},
     {...split,GROSS_LT1_70:zero}, {...split,LEGACY_LT2_UNSPLIT:undefined},
-    {...split,UNKNOWN:legacy,LEGACY_LT2_UNSPLIT:unknown}]){
+    {...split,UNKNOWN:legacy,LEGACY_LT2_UNSPLIT:unknown},
+    {...split,GROSS_1_70_TO_LT2:{...split.GROSS_1_70_TO_LT2,planned_gross_rr_mean:3}},
+    {...split,GROSS_1_70_TO_LT2:{...split.GROSS_1_70_TO_LT2,planned_gross_rr_n:0,planned_gross_rr_mean:null}},
+    {...split,GROSS_GE2:{...split.GROSS_GE2,planned_gross_rr_mean:1.9}},
+    {...split,GROSS_LT1_70:{...split.GROSS_LT1_70,planned_gross_rr_mean:1.8}},
+    {...split,UNKNOWN:{...split.UNKNOWN,planned_gross_rr_n:1,planned_gross_rr_mean:1.8}},
+    {...split,LEGACY_LT2_UNSPLIT:{...split.LEGACY_LT2_UNSPLIT,planned_gross_rr_mean:2.2}},
+    {...split,LEGACY_LT2_UNSPLIT:{...split.LEGACY_LT2_UNSPLIT,planned_gross_rr_n:0,planned_gross_rr_mean:null}}]){
     const view=p({...earned,rr_floor_bands:bad});
     assert.equal(Object.hasOwn(view,'rr_floor_bands'),false);
     assert.equal(view.rr_buckets.GROSS_LT2.trades,3);
