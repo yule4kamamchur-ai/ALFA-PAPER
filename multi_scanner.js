@@ -1,10 +1,10 @@
 import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261228-rr-floor-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-rr-floor-1';
-import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-1';
-import { positionRisk } from './live-position-risk.js?v=20261228-live-risk-1';
+import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-2';
+import { positionRisk } from './live-position-risk.js?v=20261228-live-risk-2';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261228-live-risk-1";
-import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261228-rr-floor-1";
+import { readPageData } from "./pages-reader.js?v=20261228-live-risk-2";
+import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261228-live-risk-2";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -817,11 +817,18 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     const quotes=[];
     const wsTs=livePriceTs[item.symbol],wsPrice=livePrices[item.symbol];
     if(ws?.readyState===1&&fresh(wsTs)&&wsTs>=data.updated_ts&&posNum(wsPrice)!==null)
-      quotes.push({symbol:item.symbol,price:Number(wsPrice),ts:wsTs,source:'WS',verified:true});
-    if(item.quote_valid===true&&fresh(item.quote_ts)&&posNum(item.price)!==null&&
-      chartQuoteFreshness('SCANNER',item.quote_ts,now,data)==='FRESH')
-      quotes.push({symbol:item.symbol,price:Number(item.price),ts:item.quote_ts,source:'SCANNER',verified:true});
-    return quotes.sort((a,b)=>b.ts-a.ts)[0]??null;
+      quotes.push({symbol:item.symbol,price:Number(wsPrice),ts:wsTs,source:'WS',basis:'LAST',verified:true});
+    if(item.quote_valid===true&&fresh(item.quote_ts)&&chartQuoteFreshness('SCANNER',item.quote_ts,now,data)==='FRESH'){
+      const side=item.risk_exit_quote,kind=act.side===1?'BID':'ASK';
+      // A scanner executable-side quote is projected only after the native
+      // checked mark/clock matches that exact BBO. Never substitute an old
+      // ask/bid for a newer ticker last price.
+      if(side?.kind===kind&&side.ts===item.quote_ts&&typeof side.price==='number'&&posNum(side.price)!==null)
+        quotes.push({symbol:item.symbol,price:side.price,ts:side.ts,source:'SCANNER',basis:kind,verified:true});
+      else if(posNum(item.price)!==null)
+        quotes.push({symbol:item.symbol,price:Number(item.price),ts:item.quote_ts,source:'SCANNER',basis:'LAST',verified:true});
+    }
+    return quotes.sort((a,b)=>b.ts-a.ts||Number(b.basis!=='LAST')-Number(a.basis!=='LAST'))[0]??null;
   }
   function verifiedRiskSeries(item,act,data,now) {
     const out=[],selected=currentFeed(),record=riskTickSegments.get(item.symbol);
@@ -2215,9 +2222,10 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     else {
       const open=latestData.instruments.filter(i=>openPositionClass(i));
       open.forEach(patchPositionPnl);
-      // Age the advisory even when the scanner stops publishing.
-      renderAdvisory($('ms-highlight')?.querySelector('.p1-panel'),
-        open.find(i=>i.symbol===selectedSymbol),latestData.updated_ts);
+      // Recompute from the same verified live input on the periodic age
+      // tick; never overwrite a fresh card with a missing risk argument.
+      const item=open.find(i=>i.symbol===selectedSymbol),now=Date.now();
+      renderAdvisory($('ms-highlight')?.querySelector('.p1-panel'),item,latestData.updated_ts,now,false,livePositionRisk(item,latestData,now));
       renderPositionTabs(latestData);
     }
   }

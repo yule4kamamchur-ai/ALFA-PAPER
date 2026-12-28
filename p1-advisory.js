@@ -115,8 +115,8 @@ export function projectAdvisories(raw, atlas) {
 // It can never override the live-price risk title, and no stale structural
 // assessment is displayed as if current.
 const liveTitles=Object.freeze({
-  NORMAL:['Нормальний стан',1], WEAKENING:['Ослаблення позиції',2],
-  HIGH_RISK:['Високий ризик',3], CRITICAL:['Критичний ризик',4],
+  NORMAL:['Звичайний відкат',1], WEAKENING:['Ослаблення структури',2],
+  HIGH_RISK:['Високий ризик SL',3], CRITICAL:['Критично: біля SL',4],
   UNKNOWN:['Оцінка ризику недоступна',null]
 });
 export function advisoryView(item,ts,now=Date.now(),risk=null) {

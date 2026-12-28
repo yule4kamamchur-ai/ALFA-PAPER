@@ -99,7 +99,7 @@ function alfaAtlasProjection(snapshot) {
     }
     return [...data.values()].filter(x=>!invalid.has(x.t)).sort((a,b)=>a.t-b.t).slice(-cap);
   }
-  function instrument(input,asof,bySymbol) {
+  function instrument(input,asof,bySymbol,rawBySymbol,scanStarted) {
     const x=obj(input), sym=symbol(x.symbol);
     if(!sym)return null;
     const out={symbol:sym,short:sym.replace("_USDT",""),
@@ -124,6 +124,16 @@ function alfaAtlasProjection(snapshot) {
       // One authoritative primary PAPER slot, not the old dashboard’s raw shadow/legacy fallback.
       const {symbol:_symbol,...keep}=primary;
       Object.assign(out,keep);
+      const raw=rawBySymbol?.get(sym),r=raw?.length===1?raw[0]:null;
+      const sidePrice=primary.side===1?x.bid:x.ask;
+      // Minimal display-only executable-side quote, same native instrument
+      // and checked active mark. The raw BBO and diagnostics stay private.
+      if(primary.phase==="OPEN"&&r?.phase==="OPEN"&&r.opened_ts===primary.opened_ts&&
+         r.side===primary.side&&r.entry===primary.entry&&r.stop===primary.stop&&
+         x.quote_valid===true&&ts(scanStarted)&&ts(x.quote_ts)&&x.quote_ts>=scanStarted&&x.quote_ts<=asof&&
+         out.quote_ts===x.quote_ts&&r.v168_checked_quote_ts===x.quote_ts&&
+         p(x.bid)&&p(x.ask)&&x.bid<=x.ask&&p(sidePrice)&&primary.current_price===sidePrice)
+        out.risk_exit_quote={price:sidePrice,ts:x.quote_ts,kind:primary.side===1?"BID":"ASK"};
       if(!out.sizing)child(out,"sizing",sized(x.sizing));
       if(!out.v1715_decision)child(out,"v1715_decision",decision(x.v1715_decision,asof));
       if(!out.v1713_runner_state)child(out,"v1713_runner_state",runner(x.v1713_runner_state,asof));
@@ -193,9 +203,16 @@ function alfaAtlasProjection(snapshot) {
     }
     const slots=Object.fromEntries(["oil_slot","cm_slot","metal_slot"].map(z=>[z,slot(data[z],asof)]));
     const bySymbol=new Map(Object.values(slots).flatMap(s=>s.active_positions).map(x=>[x.symbol,x]));
+    const rawBySymbol=new Map();
+    for(const name of ["oil_slot","cm_slot","metal_slot"]){const raw=obj(data[name]);
+      for(const r of (Array.isArray(raw.active_positions)?raw.active_positions:[raw.active]).slice(0,MAX_PAIRS)){
+        if(!symbol(r?.symbol))continue;
+        const rows=rawBySymbol.get(r.symbol)||[];rows.push(r);rawBySymbol.set(r.symbol,rows);
+      }
+    }
     const byPair=new Map();
     for(const x of list(data.instruments).slice(0,MAX_PAIRS)){
-      const y=instrument(x,asof,bySymbol);
+      const y=instrument(x,asof,bySymbol,rawBySymbol,data.scan_started_ts);
       if(y&&!byPair.has(y.symbol))byPair.set(y.symbol,y);
     }
     // Legacy snapshots have no universe. Modern snapshots define membership and ordering.
@@ -204,7 +221,7 @@ function alfaAtlasProjection(snapshot) {
     const used=new Set(activeSymbols);
     const instruments=activeSymbols.map(symbol=>byPair.get(symbol)??instrument({
       symbol,status:"STALE",quote_valid:false,analysis_fresh:false,reason_ua:"Немає даних сканера"
-    },asof,bySymbol));
+    },asof,bySymbol,rawBySymbol,data.scan_started_ts));
     const started=ts(m.started_ts)&&m.started_ts<=asof?m.started_ts:undefined;
     const closeMap=new Map();
     for(const x of list(data.closed_history).slice(0,120)){

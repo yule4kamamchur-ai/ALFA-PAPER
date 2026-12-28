@@ -91,3 +91,9 @@ test('missing/gap/duplicate/shifted/future/stale structure or recovery does not 
   assert.equal(positionRisk(p,quote(99.2),NOW,{series:[r]}).level,1);
   assert.equal(positionRisk({...p,opened_ts:T+5000},quote(98.8),NOW,{series:[r]}).level,1);
 });
+
+test('exact owner title strings without descriptive text',()=>{
+  for(const [price,title] of [[99,'Звичайний відкат'],[96,'Ослаблення структури'],[93,'Високий ризик SL'],[91,'Критично: біля SL']])
+    assert.equal(view(1,price).title,title);
+  assert.equal(positionRisk(pos(),null,NOW).title,'Оцінка ризику недоступна');
+});

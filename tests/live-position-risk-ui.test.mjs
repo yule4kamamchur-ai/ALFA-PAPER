@@ -37,6 +37,8 @@ function harness(){
       tick(sym,p,ts){livePrices[sym]=p;livePriceTs[sym]=ts;recordRiskTick(sym,p,ts);},
       risk(item){return livePositionRisk(item,latestData,Date.now());},
       paint(item){patchPositionRisk(item);},
+      timer(){renderMeta=()=>{};renderTable=()=>{};patchPositionPnl=()=>{};renderPositionTabs=()=>{};lastDecisionStale=isSnapshotStale(latestData);refreshDecisionStatus();},
+      quote(item){const a=riskPositionFor(item,latestData);return a?verifiedRiskQuote(item,a,latestData,Date.now()):null;},
       segments(sym){return riskTickSegments.get(sym);},
       series(item){return verifiedRiskSeries(item,riskPositionFor(item,latestData),latestData,Date.now());},
       feed(f,tf){klineFeed=f;selectedTf=tf;},
@@ -104,8 +106,31 @@ test('desktop/mobile title-only markup and responsive colors, no historical desc
   for(const status of ['NORMAL','WEAKENING','HIGH_RISK','CRITICAL','UNKNOWN'])
     assert.match(css,new RegExp('data-p1="'+status+'"[^}]*color:[^}]*background:'));
   assert.match(css,/overflow-wrap:anywhere/);assert.match(css,/flex-wrap:wrap/);
-  assert.match(html,/p1-advisory\.css\?v=20261228-live-risk-1/);
+  assert.match(html,/p1-advisory\.css\?v=20261228-live-risk-2/);
   assert.match(source,/riskTickSegments\.clear\(\);refreshChartNote/);
   assert.match(source,/recordRiskTick\(msg\.symbol,p,stamp\)/);
   assert.match(source,/patchPositionPnl\(item\);patchPositionRisk\(item\)/);
+});
+
+test('actual periodic status timer preserves fresh live title then ages to unknown',()=>{
+  const x=fixture(),h=harness();x.item.chart_candles_1m=[];x.item.candles_5m=[];h.api.setData(x.data);
+  h.api.tick('APT_USDT',93,T+19000);h.api.paint(x.item);
+  assert.equal(h.panel.node.textContent,'Високий ризик SL');
+  h.setNow(T+24000);h.api.timer();
+  assert.equal(h.panel.node.textContent,'Високий ризик SL');
+  h.setNow(T+49001);h.api.timer();
+  assert.equal(h.panel.node.textContent,'Оцінка ризику недоступна');
+});
+test('matched short ask versus last quote changes risk tier; newer verified WS last wins',()=>{
+  const x=fixture(),h=harness();
+  for(const p of [x.item,x.act])Object.assign(p,{side:-1,entry:2.135,initial_stop:2.161,stop:2.161,tick:.001});
+  Object.assign(x.item,{quote_valid:true,price:2.150,quote_ts:T+1500,chart_candles_1m:[],candles_5m:[]});
+  h.api.setData(x.data);
+  assert.equal(h.api.quote(x.item).basis,'LAST');assert.equal(h.api.risk(x.item).status,'WEAKENING');
+  x.item.risk_exit_quote={price:2.152,ts:T+1500,kind:'ASK'};
+  assert.equal(h.api.quote(x.item).basis,'ASK');assert.equal(h.api.risk(x.item).status,'HIGH_RISK');
+  h.api.tick('APT_USDT',2.150,T+19000);
+  assert.equal(h.api.quote(x.item).basis,'LAST');assert.equal(h.api.quote(x.item).source,'WS');
+  assert.equal(h.api.risk(x.item).status,'WEAKENING');
+  x.item.phase='CLOSED';assert.equal(h.api.risk(x.item),null);
 });

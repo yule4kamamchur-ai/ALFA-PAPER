@@ -1,9 +1,9 @@
 // Display-only risk title. No orders, capital changes, fetches or lifecycle authority.
 const TITLES=Object.freeze({
-  NORMAL:'Нормальний стан',
-  WEAKENING:'Ослаблення позиції',
-  HIGH_RISK:'Високий ризик',
-  CRITICAL:'Критичний ризик',
+  NORMAL:'Звичайний відкат',
+  WEAKENING:'Ослаблення структури',
+  HIGH_RISK:'Високий ризик SL',
+  CRITICAL:'Критично: біля SL',
   UNKNOWN:'Оцінка ризику недоступна'
 });
 const STATUSES=Object.freeze(['NORMAL','WEAKENING','HIGH_RISK','CRITICAL']);

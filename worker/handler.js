@@ -1,4 +1,4 @@
-import {projectAtlasData,projectAtlasEvents,isSupportedPaperSession} from "./atlas-data.js?v=20261228-rr-floor-1";
+import {projectAtlasData,projectAtlasEvents,isSupportedPaperSession} from "./atlas-data.js?v=20261228-live-risk-2";
 // Credential-free ALFA public view. Only the fixed public ALFA runtime source is read.
 const COMMON = {
   "Cache-Control": "private, no-store",
