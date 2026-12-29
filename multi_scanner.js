@@ -1,10 +1,10 @@
-import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261228-rr-floor-1';
+import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261229-ict-profile-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-rr-floor-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-2';
 import { positionRisk } from './live-position-risk.js?v=20261228-live-risk-2';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261228-live-risk-2";
-import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261228-live-risk-2";
+import { readPageData } from "./pages-reader.js?v=20261229-ict-profile-1";
+import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261229-ict-profile-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -2124,7 +2124,11 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     LIQUIDITY_SWEEP:'Зняття ліквідності та повернення',
     SMC_FVG:'Ціновий дисбаланс (Fair Value Gap)',
     SMC_ORDER_BLOCK:'Вхід від ордер-блоку',
-    SMC_SWEEP_MSS:'Зняття ліквідності та злам структури'
+    SMC_SWEEP_MSS:'Зняття ліквідності та злам структури',
+    ICT_BREAKER_BLOCK:'Зняття ліквідності, внутрішній пробій і перший ретест блоку (M15)',
+    ICT_MITIGATION_BLOCK:'Повторний структурний півот і ретест блоку (M15)',
+    ICT_REJECTION_BLOCK:'Відхилення після зняття ліквідності та ретест тіла свічки (M15)',
+    ICT_FALSE_FLAG:'Фальшивий прапор, зняття ліквідності, пробій та ретест блоку (M15)'
   };
 
   function currentPaperSetups() {
@@ -2137,7 +2141,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if (!el && !sub) return;
     const v=currentPaperSetups();
     if(el){el.textContent=v?`Дозволено: ${v.count}`:'Очікуємо дані';el.className=v?'ms-up':'';}
-    if(sub)sub.textContent=v?`Поза карантином: ${v.outside} · у карантині: ${v.quarantined}${v.unknown?' · невідомо: '+v.unknown:''}`:'Поточний PAPER-профіль не підтверджено';
+    const composition=v?.highFreqConfirmed?`${v.baselineCount} базових + ${v.ictCount} ICT · HIGH_FREQ PAPER · `:'';
+    if(sub)sub.textContent=v?`${composition}Поза карантином: ${v.outside} · у карантині: ${v.quarantined}${v.unknown?' · невідомо: '+v.unknown:''}`:'Поточний PAPER-профіль не підтверджено';
   }
 
   function renderQuarantineModal() {
@@ -2153,7 +2158,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       {label:'Невідомо',value:v.unknown,cls:''}
     ].map(k=>`<div class="ms-hkpi"><small>${escapeHtml(k.label)}</small><strong class="${k.cls}">${k.value}</strong></div>`).join('');
     rtBody.innerHTML=v.rows.map(r=>{
-      const label=r.status==='QUARANTINE'?'У карантині':r.status==='NON_QUARANTINE'?'Поза карантином':'Невідомо';
+      const label=r.status==='QUARANTINE'?'У карантині':r.status==='NON_QUARANTINE'?'Поза карантином':'Статус карантину невідомий';
       const cls=r.status==='QUARANTINE'?'is-quarantine':r.status==='NON_QUARANTINE'?'is-active':'is-probation';
       return `<tr><td><strong>${escapeHtml(r.route)}</strong></td><td><span class="ms-q-badge ${cls}">${label}</span></td><td>PAPER</td><td>${escapeHtml(PAPER_SETUP_DESCRIPTION[r.route]||'—')}</td></tr>`;
     }).join('')||'<tr><td colspan="4" class="ms-empty">Немає дозволених сетапів.</td></tr>';

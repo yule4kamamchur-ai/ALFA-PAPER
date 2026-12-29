@@ -1,4 +1,4 @@
-import { projectCleanProfile } from '../paper-setups.js?v=20261228-rr-floor-1';
+import { projectCleanProfile } from '../paper-setups.js?v=20261229-ict-profile-1';
 import { projectEvaluationEpoch } from '../evaluation-epoch.js?v=20261228-rr-floor-1';
 import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */

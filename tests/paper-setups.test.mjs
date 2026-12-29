@@ -265,6 +265,7 @@ test('ICT cannot be asserted without exact native V2 policy, and passive tags ar
     {...currentProfile,exception_max_all_in_usd:8.5},
     {...currentProfile,allowed_routes:[...currentProfile.allowed_routes,ictRoutes[0]]},
     {...currentProfile,allowed_routes:[ictRoutes[0],ictRoutes[0]]},
+    {...currentProfile,allowed_routes:Array(1)},
     ...['ICT_SMT_DIVERGENCE','ICT_LIQUIDITY_VOID','ICT_PROPULSION_BLOCK','ICT_FALSE_TRENDLINE','ICT_FAKE_HS','MEMORY_RETEST','ALTERNATIVE_EXT'].map(r=>({...currentProfile,allowed_routes:[...routes,r]}))
   ]){
     assert.equal(projectCleanProfile(bad),null);
@@ -316,4 +317,19 @@ test('real GitHub Pages reader → projected snapshot → actual card/modal rend
   context.render(d);
   assert.equal(nodes['ms-quarantine-count'].textContent,'Очікуємо дані');
   assert.match(nodes['ms-paper-economics'].textContent,/не підтверджено/);
+});
+
+test('all actual entry and projector imports advance the same cache version',()=>{
+  const paths=[
+    ['../index.html','./multi_scanner.js'],
+    ['../multi_scanner.js','./paper-setups.js'],
+    ['../multi_scanner.js','./pages-reader.js'],
+    ['../multi_scanner.js','./worker/atlas-data.js'],
+    ['../pages-reader.js','./worker/handler.js'],
+    ['../pages-reader.js','./worker/atlas-data.js'],
+    ['../worker/handler.js','./atlas-data.js'],
+    ['../worker/atlas-data.js','../paper-setups.js'],
+    ['../app.js','./pages-reader.js']
+  ];
+  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v=20261229-ict-profile-1'),file+' → '+dependency);
 });
