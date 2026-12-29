@@ -319,7 +319,7 @@ test('real GitHub Pages reader → projected snapshot → actual card/modal rend
   assert.match(nodes['ms-paper-economics'].textContent,/не підтверджено/);
 });
 
-test('all actual entry and projector imports advance the same cache version',()=>{
+test('actual entry advances for UI-only edit and unchanged projector imports retain verified profile cache version',()=>{
   const paths=[
     ['../index.html','./multi_scanner.js'],
     ['../multi_scanner.js','./paper-setups.js'],
@@ -331,5 +331,5 @@ test('all actual entry and projector imports advance the same cache version',()=
     ['../worker/atlas-data.js','../paper-setups.js'],
     ['../app.js','./pages-reader.js']
   ];
-  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v=20261229-ict-profile-1'),file+' → '+dependency);
+  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v='+(dependency==='./multi_scanner.js'?'20261229-active-only-1':'20261229-ict-profile-1')),file+' → '+dependency);
 });
