@@ -12,14 +12,16 @@ const css=readFileSync(new URL('../live_terminal.css',import.meta.url),'utf8');
 const now=Date.now();
 function client(){
   const rows={querySelectorAll:()=>[]},card={querySelector:()=>null,classList:{add(){},remove(){}}};
-  const context={advisoryCard,renderAdvisory,paperSizingView,MAX_PAIRS,isPaperSymbol,window:{},document:{title:'Atlas',querySelector:()=>null,
-    getElementById:id=>({'ms-rows':rows,'ms-highlight':card}[id]||null)}};
+  const detail={children:[],set textContent(v){this.children=[];this.value=v},get textContent(){return [this.value,...this.children.map(x=>x.textContent)].join(' ')},appendChild(v){this.children.push(v)}};
+  const context={advisoryCard,renderAdvisory,paperSizingView,MAX_PAIRS,isPaperSymbol,window:{},document:{title:'Atlas',querySelector:()=>null,createElement:()=>({textContent:''}),
+    getElementById:id=>({'ms-rows':rows,'ms-highlight':card,'ms-v164-accounts':detail}[id]||null)}};
   vm.runInNewContext(source.replace(/^import .*$/gm,'').split("  if (document.readyState === 'loading')")[0]+
     `renderSelectedPanel=renderPositionTabs=()=>{};
     globalThis.render=d=>{latestData=d;renderTable(d,false)};
     globalThis.highlight=(item,d)=>{latestData=d;renderHighlight(item)};
+    globalThis.research=d=>{latestData=d;renderResearch()};
     })();`, context);
-  return {render:context.render,highlight:context.highlight,rows,card};
+  return {render:context.render,highlight:context.highlight,research:context.research,rows,card,detail};
 }
 
 test('open-position sizing keeps persisted amounts and removes redundant detail',()=>{
@@ -78,7 +80,8 @@ test('XRP 23:33 passive baseline risk never appears as an Active PAPER decision'
     v168_best_potential:preview};
   const data={updated_ts:now,health:{status:'OK'}};
   ui.highlight(item,data);
-  assert.match(ui.card.innerHTML,/Лише дослідницький сценарій — не рішення Active PAPER/);
+  assert.match(ui.card.innerHTML,/Немає підтвердженого входу/);
+  assert.doesNotMatch(ui.card.innerHTML,/Лише дослідницький сценарій|НЕ ВХОДИМО|LONG · ідея|SHORT · ідея/);
   assert.doesNotMatch(ui.card.innerHTML,/0\.787200|12\.64 USDT|8\.40 USDT|class="ms-hl-levels"/);
   // Cached / sanitized worker payloads historically omitted provenance.
   for(const reason of ['ALFA_CLEAN_PROFILE_ROUTE_BLOCKED','ALFA_PRIMARY_NET_TP_LT_10','UNRECOGNIZED_PREVIEW']){
@@ -105,7 +108,47 @@ test('native READY and open positions keep actual levels and persisted economics
   }
 });
 
-test('research-only target detail explicitly marks baseline and unverified previews',()=>{
-  assert.match(source,/Дослідницький preview \(ліміт 100 USDT, до 5×\), не рішення Active PAPER/);
-  assert.match(source,/Дослідницький preview, не рішення Active PAPER/);
+
+test('actual signal view hides sole passive baseline, retains substantive rejection and real positions',()=>{
+  const ui=client(), baseline='ALFA_CLEAN_BASELINE_OBSERVATION_ONLY';
+  const item={symbol:'XRP_USDT',label:'XRP',short:'XRP',side:1,status:'WATCH',setup:'SMC_FVG',price:.767,tick:.0001,
+    analysis_fresh:true,quote_valid:true,candidate_count:12,rejection_codes:[baseline],opportunity_rank:1,
+    v168_best_potential:{reason:baseline,final_admission_status:'NOT_EVALUATED',tp:.7872}};
+  const other={...item,symbol:'NEAR_USDT',short:'NEAR',rejection_codes:[baseline,'SMC_NO_STRUCTURAL_TARGET']};
+  const data={updated_ts:now,instruments:[item,other]};
+  ui.render(data); ui.highlight(item,data);
+  assert.match(ui.rows.innerHTML,/Немає підтвердженого входу/);
+  assert.match(ui.card.innerHTML,/Немає підтвердженого входу/);
+  assert.doesNotMatch(ui.rows.innerHTML+ui.card.innerHTML,/Лише дослідницький сценарій|Місце у рейтингу можливостей|LONG · ідея|0\.7872/);
+  ui.highlight(other,data);
+  assert.match(ui.card.innerHTML,/структурної цілі/i);
+  assert.doesNotMatch(ui.card.innerHTML,/Лише дослідницький сценарій/);
+});
+
+test('legacy detail never renders unevaluated previews or research-only reasons',()=>{
+  assert.doesNotMatch(source,/Дослідницький preview|Лише дослідницький сценарій — не рішення Active PAPER/);
+});
+
+test('cached raw diagnostic rendering hides research observations but retains real portfolio positions and rejection',()=>{
+  const ui=client(), old={reason:'ALFA_CLEAN_BASELINE_OBSERVATION_ONLY',final_admission_status:'NOT_EVALUATED',money_basis:'LEGACY_100_RISK_5',rr:1.835,
+    planned_loss_usd:8.3959,net_tp_usd:12.6421,tp:.7872};
+  ui.research({parallel_v164:{accounts:{PAPER:{mode:'PAPER_SEPARATE_ACCOUNT',equity_usdt:500,trades:0,realised_usdt:0,open_count:1,
+    v168:{XRP_USDT:{rejections:[old.reason],best_target_option:old,target_options:[old],target_option_count:99,research24:{a:'SHADOW'},entry_routes:{SMC_FVG:old.reason}},
+      NEAR_USDT:{rejections:[old.reason,'SMC_NO_STRUCTURAL_TARGET']}},
+    open_positions:[{symbol:'SOL_USDT',side:1,phase:'OPEN',entry:100,stop:99,tp:102,pnl_usd:0}]}}}});
+  assert.match(ui.detail.textContent,/NEAR: немає структурної цілі/);
+  assert.match(ui.detail.textContent,/SOL_USDT · LONG · OPEN · вхід 100 · SL 99 · TP 102/);
+  assert.doesNotMatch(ui.detail.textContent,/XRP|ALFA_CLEAN_BASELINE_OBSERVATION_ONLY|R24 Shadow|12\.64|8\.40|99 вар/);
+});
+
+test('contradictory cached READY with explicit baseline rejection cannot show phantom trade levels',()=>{
+  const ui=client(), item={symbol:'XRP_USDT',label:'XRP',short:'XRP',status:'READY',side:1,price:.767,entry:.7661,stop:.7546,tp:.7872,tick:.0001,
+    analysis_fresh:true,quote_valid:true,valid:true,rejection_codes:['ALFA_CLEAN_BASELINE_OBSERVATION_ONLY']};
+  const data={updated_ts:now,health:{status:'OK'}};
+  ui.highlight(item,data);
+  assert.match(ui.card.innerHTML,/Немає підтвердженого входу/);
+  assert.doesNotMatch(ui.card.innerHTML,/ЛІМІТКА ГОТОВА|ВХІД ГОТОВИЙ|ms-hl-levels|0\.7872/);
+  ui.highlight({...item,rejection_codes:[],v168_best_potential:{reason:'ALFA_CLEAN_BASELINE_OBSERVATION_ONLY'}},data);
+  assert.match(ui.card.innerHTML,/ВХІД ГОТОВИЙ/);
+  assert.match(ui.card.innerHTML,/ms-hl-levels/);
 });
