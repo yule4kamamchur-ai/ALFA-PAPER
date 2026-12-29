@@ -78,7 +78,8 @@ test('XRP 23:33 passive baseline risk never appears as an Active PAPER decision'
     v168_best_potential:preview};
   const data={updated_ts:now,health:{status:'OK'}};
   ui.highlight(item,data);
-  assert.match(ui.card.innerHTML,/Лише дослідницький сценарій — не рішення Active PAPER/);
+  assert.match(ui.card.innerHTML,/Немає підтвердженого входу/);
+  assert.doesNotMatch(ui.card.innerHTML,/Лише дослідницький сценарій|НЕ ВХОДИМО|LONG · ідея|SHORT · ідея/);
   assert.doesNotMatch(ui.card.innerHTML,/0\.787200|12\.64 USDT|8\.40 USDT|class="ms-hl-levels"/);
   // Cached / sanitized worker payloads historically omitted provenance.
   for(const reason of ['ALFA_CLEAN_PROFILE_ROUTE_BLOCKED','ALFA_PRIMARY_NET_TP_LT_10','UNRECOGNIZED_PREVIEW']){
@@ -105,7 +106,23 @@ test('native READY and open positions keep actual levels and persisted economics
   }
 });
 
-test('research-only target detail explicitly marks baseline and unverified previews',()=>{
-  assert.match(source,/Дослідницький preview \(ліміт 100 USDT, до 5×\), не рішення Active PAPER/);
-  assert.match(source,/Дослідницький preview, не рішення Active PAPER/);
+
+test('actual signal view hides sole passive baseline, retains substantive rejection and real positions',()=>{
+  const ui=client(), baseline='ALFA_CLEAN_BASELINE_OBSERVATION_ONLY';
+  const item={symbol:'XRP_USDT',label:'XRP',short:'XRP',side:1,status:'WATCH',setup:'SMC_FVG',price:.767,tick:.0001,
+    analysis_fresh:true,quote_valid:true,candidate_count:12,rejection_codes:[baseline],opportunity_rank:1,
+    v168_best_potential:{reason:baseline,final_admission_status:'NOT_EVALUATED',tp:.7872}};
+  const other={...item,symbol:'NEAR_USDT',short:'NEAR',rejection_codes:[baseline,'SMC_NO_STRUCTURAL_TARGET']};
+  const data={updated_ts:now,instruments:[item,other]};
+  ui.render(data); ui.highlight(item,data);
+  assert.match(ui.rows.innerHTML,/Немає підтвердженого входу/);
+  assert.match(ui.card.innerHTML,/Немає підтвердженого входу/);
+  assert.doesNotMatch(ui.rows.innerHTML+ui.card.innerHTML,/Лише дослідницький сценарій|Місце у рейтингу можливостей|LONG · ідея|0\.7872/);
+  ui.highlight(other,data);
+  assert.match(ui.card.innerHTML,/структурної цілі/i);
+  assert.doesNotMatch(ui.card.innerHTML,/Лише дослідницький сценарій/);
+});
+
+test('legacy detail never renders unevaluated previews or research-only reasons',()=>{
+  assert.doesNotMatch(source,/Дослідницький preview|Лише дослідницький сценарій — не рішення Active PAPER/);
 });
