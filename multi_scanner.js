@@ -1,10 +1,10 @@
-import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261229-ict-profile-1';
+import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261229-btc-admission-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-rr-floor-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-2';
 import { positionRisk } from './live-position-risk.js?v=20261228-live-risk-2';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261229-ict-profile-1";
-import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261229-ict-profile-1";
+import { readPageData } from "./pages-reader.js?v=20261229-btc-admission-1";
+import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261229-btc-admission-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -938,6 +938,42 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     if (!['long','short'].includes(openClass)) return escapeHtml(direction);
     return `<span class="atlas-direction-badge atlas-direction-${openClass}">${openClass==='long'?'↗':'↘'} ${escapeHtml(direction)}</span>`;
   }
+  // BTC Macro at admission/placement. The projected receipt, never the
+  // current macro or pressure side, is the only classification evidence.
+  function btcAdmissionRelation(row){
+    const r=row?.btc_at_admission;
+    return ['WITH','AGAINST','NEUTRAL'].includes(r?.relation)&&
+      ['IMMUTABLE_COMMIT','OBSERVED_CYCLE'].includes(r.source_kind)&&
+      Number.isSafeInteger(r.decision_ts)&&r.decision_ts===r.generation_ts&&
+      (r.source_kind!=='IMMUTABLE_COMMIT'||typeof r.source_sha==='string'&&/^[a-f0-9]{40}$/.test(r.source_sha))&&
+      ({BULLISH:1,BEARISH:-1,NEUTRAL:0})[r.macro_state]===r.macro_side&&
+      [-1,1].includes(row.side)&&r.relation===(r.macro_side===0?'NEUTRAL':r.macro_side===row.side?'WITH':'AGAINST')
+      ?r.relation:'UNKNOWN';
+  }
+  function btcAdmissionLabel(row){
+    const labels={WITH:'за BTC',AGAINST:'проти BTC',NEUTRAL:'BTC нейтральний',UNKNOWN:'BTC при допуску — невідомо'};
+    return labels[btcAdmissionRelation(row)];
+  }
+  function btcAdmissionBadge(row,compact=false){
+    const k=btcAdmissionRelation(row),r=row?.btc_at_admission;
+    const title=k==='UNKNOWN'?'Немає підтвердженого BTC Macro на момент допуску; поточний макро не замінює його.':
+      'BTC Macro при допуску (LIMIT — постановка) · '+kyivChartTime(r.decision_ts,true)+' Київ · '+
+      (r.source_kind==='IMMUTABLE_COMMIT'?'знімок '+r.source_sha.slice(0,8):'збережене спостереження браузера');
+    const cls=k==='WITH'?'ms-up':k==='AGAINST'?'ms-dn':'muted';
+    return '<small class="ms-btc-admission '+cls+'" title="'+escapeHtml(title)+'">'+escapeHtml(compact?(k==='UNKNOWN'?'BTC ?':k==='NEUTRAL'?'BTC ↔':btcAdmissionLabel(row)):btcAdmissionLabel(row))+'</small>';
+  }
+  function btcAdmissionStats(rows){
+    const keys=['WITH','AGAINST','NEUTRAL','UNKNOWN'];
+    const labels={WITH:'За BTC',AGAINST:'Проти BTC',NEUTRAL:'Нейтральний BTC',UNKNOWN:'Невідомо'};
+    const valid=rows.filter(r=>typeof r.net_usd==='number'&&Number.isFinite(r.net_usd));
+    const pieces=keys.map(k=>{
+      const group=valid.filter(r=>btcAdmissionRelation(r)===k),up=group.filter(r=>r.net_usd>0),down=group.filter(r=>r.net_usd<0);
+      const gp=up.reduce((s,r)=>s+r.net_usd,0),gl=-down.reduce((s,r)=>s+r.net_usd,0);
+      return labels[k]+': '+group.length+' уг. · '+fmtSigned(gp-gl)+' USDT · WR '+(group.length?(100*up.length/group.length).toFixed(0)+'%':'—')+' · PF '+(gl>0?(gp/gl).toFixed(2):'—');
+    });
+    return 'BTC при допуску (LIMIT — постановка; доступні записи) · '+pieces.join(' | ');
+  }
+
   function renderHighlight(item, decision = decisionView(item, isSnapshotStale(latestData))) {
     const card = $('ms-highlight');
     if (!card) return;
@@ -983,6 +1019,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div>
           <h3 class="ms-hl-sym">${escapeHtml(item.label)} <span class="ms-hl-price" id="ms-hl-live-price">${fmtPrice(price, item.tick)} USDT</span></h3>
           <p class="ms-hl-sub"${openClass && item.setup_ua ? ` title="${escapeHtml(item.setup_ua)}"`:''}>${openClass?'':escapeHtml(item.cluster_ua || '')+' · '}${openClass?positionDirectionBadge(decision.direction,openClass):`<strong class="${decision.actionable?sideCls:'ms-flat'}">${escapeHtml(decision.direction)}</strong>`}${openClass?'':setup}</p>
+          ${item.status==='IN_TRADE'&&['OPEN','PENDING_LIMIT'].includes(item.phase)?btcAdmissionBadge(item):''}
         </div>
         <div class="ms-hl-actions"><a class="ms-mexc-btn" href="${escapeHtml('https://www.mexc.com/futures/' + encodeURIComponent(item.symbol))}" target="_blank" rel="noopener">MEXC ↗</a></div>
       </div>
@@ -1137,11 +1174,11 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     pruneRiskSegments(data);
     const active=(data.instruments||[]).filter(i=>openPositionClass(i));
     const bySymbol=new Map(active.map(i=>[i.symbol,i]));
-    const key=JSON.stringify(active.map(i=>[i.symbol,i.short||i.symbol]));
+    const key=JSON.stringify(active.map(i=>[i.symbol,i.short||i.symbol,btcAdmissionRelation(i)]));
     if(key!==positionTabsKey){
       tabs.innerHTML=active.map(i=>{
         const pnl=positionPnl(i,data);
-        return `<button type="button" class="atlas-position-tab" data-asset="${escapeHtml(i.symbol)}" data-tone="${pnl.tone}" aria-pressed="${i.symbol===selectedSymbol}"><strong class="atlas-tab-name">${escapeHtml(i.short||i.symbol.replace('_USDT',''))}</strong><span class="atlas-tab-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(i.symbol)}" title="${escapeHtml(pnlTitle(pnl))}">${escapeHtml(tabPnlLabel(pnl))}</span><span class="p1-tab"></span></button>`;
+        return `<button type="button" class="atlas-position-tab" data-asset="${escapeHtml(i.symbol)}" data-tone="${pnl.tone}" aria-pressed="${i.symbol===selectedSymbol}"><strong class="atlas-tab-name">${escapeHtml(i.short||i.symbol.replace('_USDT',''))}</strong>${btcAdmissionBadge(i,true)}<span class="atlas-tab-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(i.symbol)}" title="${escapeHtml(pnlTitle(pnl))}">${escapeHtml(tabPnlLabel(pnl))}</span><span class="p1-tab"></span></button>`;
       }).join('');
       for(const button of tabs.querySelectorAll('[data-asset]'))button.addEventListener('click',()=>selectAsset(button.dataset.asset));
       positionTabsKey=key;
@@ -2017,6 +2054,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
 
     const origin=r=>(r.close_origin==='MANUAL'||r.reason==='MANUAL_CLOSE')?'MANUAL':(epoch===undefined||r.close_origin==='BOT')?'BOT':'UNKNOWN';
     const originStats=$('ms-origin-stats');
+    const btcStats=$('ms-btc-stats');if(btcStats)btcStats.textContent='';
     if(originStats){
       const all=historySlotFilter==='ALL'&&historyPeriodFilter==='ALL'&&(epoch===undefined?latestData?.close_origin_stats:epoch?.origins);
       originStats.innerHTML=(epoch===undefined?['MANUAL','BOT']:['MANUAL','BOT','UNKNOWN']).map(k=>{
@@ -2027,6 +2065,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     }
     if(epoch===null){kpis.textContent='Підтверджені показники нової сесії недоступні';tbody.innerHTML='<tr><td colspan="5" class="ms-empty">Очікуємо підтверджену історію нової сесії.</td></tr>';if(originStats)originStats.textContent='';return;}
     if(historyOriginFilter!=='ALL')rows=rows.filter(r=>origin(r)===historyOriginFilter);
+    if(btcStats)btcStats.textContent=btcAdmissionStats(rows);
     const total = rows.length;
     const wins = rows.filter((r) => Number(r.net_usd || 0) > 0).length;
     const losses = rows.filter((r) => Number(r.net_usd || 0) < 0).length;
@@ -2069,7 +2108,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       return `
         <tr>
           <td><strong>${r.closed_kyiv || '—'}</strong>${r.opened_kyiv ? `<small>відкр. ${r.opened_kyiv}</small>` : ''}</td>
-          <td><strong>${r.label || r.symbol}</strong> · <span class="${sideCls}">${r.side_ua || (r.side === 1 ? 'LONG ↑' : 'SHORT ↓')}</span><small>${setupTxt}${r.tp1_hit ? ` · ⚡ TP1 ${Math.round(100*Number(r.partial_pct ?? .5))}%` : ''}</small></td>
+          <td><strong>${r.label || r.symbol}</strong> · <span class="${sideCls}">${r.side_ua || (r.side === 1 ? 'LONG ↑' : 'SHORT ↓')}</span><small>${setupTxt}${r.tp1_hit ? ` · ⚡ TP1 ${Math.round(100*Number(r.partial_pct ?? .5))}%` : ''}</small>${btcAdmissionBadge(r)}</td>
           <td class="ms-num">${fmtPrice(r.entry, tick)} → ${fmtPrice(r.exit, tick)}</td>
           <td class="ms-num ${resCls}"><strong>${fmtSigned(usd)} USDT</strong><small>${fmtSigned(nr)} R</small></td>
           <td><span class="ms-reason-pill ${pillCls}">${escapeHtml(reasonTxt)}</span><small class="ms-close-origin">${isManualOrigin ? 'Закрито вручну людиною' + (r.manual_actor ? ' (' + escapeHtml(r.manual_actor) + ')' : '') : origin(r)==='BOT'?'Закрито ботом':'Походження невідоме'}</small>${stopAudit}${touchAudit}${processedAudit}</td>
@@ -2146,7 +2185,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   };
 
   function currentPaperSetups() {
-    return paperSetupsView(latestData?.main_summary?.clean_profile,latestData?.quarantine_monitor);
+    return paperSetupsView(latestData?.main_summary?.clean_profile,latestData?.quarantine_monitor,latestData?.main_summary?.ict_passive_evidence);
   }
 
   function renderQuarantineSummary() {
@@ -2154,8 +2193,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     const economics=$('ms-paper-economics');if(economics)economics.textContent=paperEconomicsLabel(latestData?.main_summary?.clean_profile);
     if (!el && !sub) return;
     const v=currentPaperSetups();
-    if(el){el.textContent=v?`Дозволено: ${v.count}`:'Очікуємо дані';el.className=v?'ms-up':'';}
-    const composition=v?.highFreqConfirmed?`${v.baselineCount} базових + ${v.ictCount} ICT · HIGH_FREQ PAPER · `:'';
+    if(el){el.textContent=v?`Дозволено: ${v.count}`:'Немає підтвердження';el.className=v?'ms-up':'';}
+    const composition=v?.highFreqConfirmed?`${v.baselineCount} базових + ${v.ictCount} ICT · HIGH_FREQ PAPER · 4 пасивні канали (записи ${v.passiveEvidenceCount}/4) · `:'';
     if(sub)sub.textContent=v?`${composition}Поза карантином: ${v.outside} · у карантині: ${v.quarantined}${v.unknown?' · невідомо: '+v.unknown:''}`:'Поточний PAPER-профіль не підтверджено';
   }
 
@@ -2163,8 +2202,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     const kpis=$('ms-quarantine-kpis'),rtBody=$('ms-quarantine-routes'),sub=$('ms-quarantine-subtitle');
     if(!kpis||!rtBody)return;
     const v=currentPaperSetups();
-    if(sub)sub.textContent=v?'Дозволені профілем маршрути. Остаточний допуск залежить від усіх торгових гейтів.':'Поточний PAPER-профіль не підтверджено';
-    if(!v){kpis.innerHTML='';rtBody.innerHTML='<tr><td colspan="4" class="ms-empty">Очікуємо підтверджений список PAPER.</td></tr>';return;}
+    if(sub)sub.textContent=v?'Дозволені профілем маршрути. Остаточний допуск залежить від усіх торгових гейтів. Реєстр карантину не тотожний фінальному допуску HF. 4 пасивні канали ICT (SMT, Liquidity Void, Propulsion, пастки) не є маршрутами; наявність тегів у записах не доводить поточний стан прапорців.':'Поточний PAPER-профіль не підтверджено';
+    if(!v){kpis.innerHTML='';rtBody.innerHTML='<tr><td colspan="4" class="ms-empty">Підтверджений список PAPER недоступний.</td></tr>';return;}
     kpis.innerHTML=[
       {label:'Дозволено профілем',value:v.count,cls:'ms-up'},
       {label:'Поза карантином',value:v.outside,cls:'ms-up'},

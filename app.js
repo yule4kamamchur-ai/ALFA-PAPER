@@ -1,4 +1,4 @@
-import { readPageData } from "./pages-reader.js?v=20261229-ict-profile-1";
+import { readPageData } from "./pages-reader.js?v=20261229-btc-admission-1";
 "use strict";
 (() => {
   const $=id=>document.getElementById(id);

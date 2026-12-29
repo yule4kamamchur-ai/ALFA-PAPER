@@ -1,4 +1,5 @@
-import { projectCleanProfile } from '../paper-setups.js?v=20261229-ict-profile-1';
+import { createBtcAdmissionLedger } from '../btc-admission.js?v=20261229-btc-admission-1';
+import { projectCleanProfile } from '../paper-setups.js?v=20261229-btc-admission-1';
 import { projectEvaluationEpoch } from '../evaluation-epoch.js?v=20261228-rr-floor-1';
 import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
@@ -20,8 +21,9 @@ export const isPaperSymbol = s => typeof s==="string" && s!=="BTC_USDT" && /^[A-
 // Historical records can outlive membership. Never take subscriptions from the radar.
 const historical = ["SOL_USDT","LINK_USDT","LTC_USDT","APT_USDT","ORDI_USDT","SUI_USDT","NEAR_USDT",
                     "ETH_USDT","XRP_USDT","DOGE_USDT","BNB_USDT","AVAX_USDT"];
-function alfaAtlasProjection(snapshot) {
+function alfaAtlasProjection(snapshot,btcLedger=createBtcAdmissionLedger()) {
   const roster=snapshot?.universe?.active_symbols;
+  const financialSession=snapshot?.main_summary?.financial_session?.id;
   if(roster!==undefined && (!Array.isArray(roster)||!roster.length||roster.length>MAX_PAIRS||
       !roster.every(isPaperSymbol)||new Set(roster).size!==roster.length))throw Error("invalid_alfa_universe");
   const coins=new Set([...historical,...(roster||[])]);
@@ -78,10 +80,11 @@ function alfaAtlasProjection(snapshot) {
     const a={symbol:sym,phase:phase(x.phase),side:x.side,entry:x.entry,
       ...ns(x,"tick stop initial_stop tp be_trigger rr risk pnl_usd pnl_r current_price peak_r v177_reversal_risk v177_distal_entry v177_prox_entry v168_locked_profit_usd profit_lock_trigger_price profit_lock_trigger_r profit_lock_peak_r exit_fee_rate fee_rate exit_slip_rate slippage_rate spread_cost_rate time_stop_countdown_min funding_pct"),
       ...bs(x,"be_armed v171_runner v177_two_step_limit stale_tightened grandfathered_5_7"),
-      ...ks(x,"order_type v167_route alpha_profile v171_asset_class v1713_release_status v177_limit_stage"),
+      ...ks(x,"order_type entry_profile v167_route alpha_profile v171_asset_class v1713_release_status v177_limit_stage"),
       ...ss(x,"setup_ua setup label side_ua regime"),...times(x,"opened_ts placed_ts stop_effective_ts v177_reversal_risk_ts quote_ts",asof)};
     if(a.phase==="OPEN"&&!a.opened_ts||a.phase==="PENDING_LIMIT"&&!a.placed_ts)return null;
     if(a.phase==="PENDING_LIMIT"&&ts(x.expires_ts)&&x.expires_ts>a.placed_ts&&x.expires_ts<=a.placed_ts+86_400_000) a.expires_ts=x.expires_ts;
+    child(a,"btc_at_admission",btcLedger.lookup(x,financialSession));
     child(a,"sizing",sized(x.sizing));child(a,"action_alert",alert(x.action_alert,asof));
     child(a,"v1715_decision",decision(x.v1715_decision,asof));child(a,"v1713_runner_state",runner(x.v1713_runner_state,asof));
     const id=tradeKey(a);if(id)a.trade_id=id;
@@ -161,9 +164,10 @@ function alfaAtlasProjection(snapshot) {
     const x=obj(input),sym=symbol(x.symbol),opened=ts(x.opened_ts),closed=ts(x.closed_ts);
     if(!sym||!opened||!closed||closed<opened||closed>asof||![-1,1].includes(x.side)||!p(x.entry)||!p(x.exit)||typeof n(x.net_usd)!=="number")return null;
     const out={symbol:sym,side:x.side,entry:x.entry,exit:x.exit,opened_ts:opened,closed_ts:closed,net_usd:x.net_usd,
-      ...ns(x,"net_r final_stop initial_stop tp tick"),...ks(x,"reason close_origin v167_route"),...ss(x,"setup setup_ua reason_ua closed_kyiv opened_kyiv"),
+      ...ns(x,"net_r final_stop initial_stop tp tick"),...ks(x,"reason close_origin v167_route entry_profile"),...ss(x,"setup setup_ua reason_ua closed_kyiv opened_kyiv"),
       ...times(x,"stop_effective_ts placed_ts",asof)};
     out.trade_id=tradeKey(out);
+    child(out,'btc_at_admission',btcLedger.lookup(x,financialSession));
     const audit=x.v1714_exit_evidence;
     child(out,"v1714_exit_evidence",{...ks(audit,"source"),...ns(audit,"low high close quote applied_stop"),...times(audit,"bar_start_ts quote_ts stop_effective_ts processed_at_ts",asof)});
     return out;
@@ -201,6 +205,7 @@ function alfaAtlasProjection(snapshot) {
        !["OK","DEGRADED"].includes(h.status)||!(count(h.fresh_quotes)>0)||!(count(h.fresh_analysis_count)>0)) {
       throw new Error("invalid_alfa_atlas_snapshot");
     }
+    btcLedger.capture(data);
     const slots=Object.fromEntries(["oil_slot","cm_slot","metal_slot"].map(z=>[z,slot(data[z],asof)]));
     const bySymbol=new Map(Object.values(slots).flatMap(s=>s.active_positions).map(x=>[x.symbol,x]));
     const rawBySymbol=new Map();
@@ -229,9 +234,27 @@ function alfaAtlasProjection(snapshot) {
     }
     const closed=[...closeMap.values()].sort((a,b)=>b.closed_ts-a.closed_ts);
     const epoch=projectEvaluationEpoch(m,asof);
+    // The four ICT passive families are not entry routes. Presence of their
+    // bounded tag records on actual HF admissions is evidence of recorded
+    // telemetry, never a proof that all four flags are ON in the latest cycle.
+    const passive=new Set();
+    const statuses=new Set(["UNKNOWN","NO_SIGNAL","OBSERVED","NOT_OBSERVED","HELD","WEAKNESS"]);
+    const hasStatus=v=>statuses.has(v?.status);
+    const mark=x=>{
+      if(x?.entry_profile!=="HIGH_FREQ_PAPER_V1"||![-1,1].includes(x.side)||!p(x.entry)||!ts(x.placed_ts))return;
+      const q=x.ict_tags;
+      if(hasStatus(q?.smt))passive.add("SMT");
+      if(hasStatus(q?.liquidity_void))passive.add("LIQUIDITY_VOID");
+      if(hasStatus(q?.propulsion))passive.add("PROPULSION");
+      if(hasStatus(q?.traps)||hasStatus(q?.traps?.ICT_FALSE_TRENDLINE)||hasStatus(q?.traps?.ICT_FAKE_HS))passive.add("TRAPS");
+    };
+    for(const [sym,rows] of rawBySymbol)for(const x of rows){const y=bySymbol.get(sym);if(y&&y.side===x.side&&y.entry===x.entry&&y.placed_ts===x.placed_ts)mark(x);}
+    for(const x of list(data.closed_history).slice(0,120))if(closed.some(r=>r.symbol===x?.symbol&&r.side===x.side&&r.entry===x.entry&&r.opened_ts===x.opened_ts&&r.closed_ts===x.closed_ts))mark(x);
+    const passiveTypes=["SMT","LIQUIDITY_VOID","PROPULSION","TRAPS"].filter(k=>passive.has(k));
     const main_summary={mode:"PAPER_SEPARATE_ACCOUNT",asof_ts:asof,started_ts:started,...ns(m,sumKeys),
       ...(epoch!==undefined?{evaluation_epoch:epoch}:{}),
       ...(m.clean_profile!==undefined?{clean_profile:projectCleanProfile(m.clean_profile)}:{}),
+      ...(passiveTypes.length?{ict_passive_evidence:passiveTypes}:{}),
       ...(k(m.financial_session?.id)?{financial_session_id:k(m.financial_session.id)}:{}),
       ...(typeof n(m.scan_mdd_usdt)==="number"&&m.scan_mdd_usdt>=0?{scan_mdd_usdt:m.scan_mdd_usdt}:{}),
       ...bs(m,"allow_new quiet_hours_active weekly_full over_cap"),
@@ -274,5 +297,5 @@ function alfaAtlasProjection(snapshot) {
   return {project,events};
 }
 
-export function projectAtlasData(raw,core) { return alfaAtlasProjection(raw).project(raw,core); }
+export function projectAtlasData(raw,core,btcLedger) { return alfaAtlasProjection(raw,btcLedger).project(raw,core); }
 export function projectAtlasEvents(atlas) { return alfaAtlasProjection(atlas).events(atlas); }

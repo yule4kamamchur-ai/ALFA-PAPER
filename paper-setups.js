@@ -25,7 +25,8 @@ export function projectCleanProfile(value) {
   }
   return out;
 }
-export function paperSetupsView(profile, monitor) {
+const PASSIVE_TYPES=Object.freeze(['SMT','LIQUIDITY_VOID','PROPULSION','TRAPS']);
+export function paperSetupsView(profile, monitor, passiveEvidence) {
   const clean=projectCleanProfile(profile);
   if (!clean) return null;
   const listed=Array.isArray(monitor?.routes)?monitor.routes:[];
@@ -40,7 +41,9 @@ export function paperSetupsView(profile, monitor) {
   });
   const ictCount=rows.filter(r=>ICT.has(r.route)).length;
   // Positive proof only; absent ICT routes do not prove HIGH_FREQ OFF.
+  const passiveEvidenceCount=PASSIVE_TYPES.filter(k=>Array.isArray(passiveEvidence)&&passiveEvidence.includes(k)).length;
   return {count:rows.length,baselineCount:rows.length-ictCount,ictCount,highFreqConfirmed:ictCount>0?true:null,
+    passiveEvidenceCount,passiveTypeCount:PASSIVE_TYPES.length,
     rows,quarantined:rows.filter(r=>r.status==='QUARANTINE').length,
     outside:rows.filter(r=>r.status==='NON_QUARANTINE').length,unknown:rows.filter(r=>r.status==='UNKNOWN').length};
 }
