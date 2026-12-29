@@ -220,10 +220,12 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     return `КРОК 1/2: DISTAL ${fmtPrice(obj.entry, tick)}`;
   }
   const BASELINE_OBSERVATION='ALFA_CLEAN_BASELINE_OBSERVATION_ONLY';
-  function baselineObservation(item) {
+  function baselineDecision(item) {
     return (Array.isArray(item?.rejection_codes) && item.rejection_codes.includes(BASELINE_OBSERVATION))
-      || String(item?.geometry_reason||'').split(',').some(k=>k.trim()===BASELINE_OBSERVATION)
-      || item?.v168_best_potential?.reason===BASELINE_OBSERVATION;
+      || String(item?.geometry_reason||'').split(',').some(k=>k.trim()===BASELINE_OBSERVATION);
+  }
+  function baselineObservation(item) {
+    return baselineDecision(item) || item?.v168_best_potential?.reason===BASELINE_OBSERVATION;
   }
   function visiblePaperReason(code) { return code!==BASELINE_OBSERVATION && code!=='RESEARCH_ONLY'; }
   function visiblePaperTarget(o) {
@@ -247,7 +249,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         extra:item.grandfathered_5_7?'Позиція попередньої політики — супровід без збільшення ризику':(pending && twoStep ? 'Один ордер: спершу DISTAL, при відскоку від PROX — одна перестановка' : '')};
     }
     if (!fresh) return {label:'ДАНІ НЕСВІЖІ',cls:'ms-pill-wait',direction:'—',directionSide:0,actionable:false,showLevels:false,reason:'Чекаємо актуальний аналіз',extra:''};
-    if (status === 'READY' && usableLevels && sideLabel && item.valid !== false && !item.research_variant) {
+    if (status === 'READY' && usableLevels && sideLabel && item.valid !== false && !item.research_variant && !baselineDecision(item)) {
       const limit = item.order_type === 'LIMIT';
       return {label:limit?'ЛІМІТКА ГОТОВА':'ВХІД ГОТОВИЙ',cls:'ms-pill-ready',direction:sideLabel,directionSide:side,actionable:true,showLevels:true,
         reason:limit?'Підтверджена лімітна ціна':'Підтверджений ринковий сигнал',extra:''};

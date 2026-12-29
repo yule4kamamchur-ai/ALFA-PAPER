@@ -140,3 +140,15 @@ test('cached raw diagnostic rendering hides research observations but retains re
   assert.match(ui.detail.textContent,/SOL_USDT · LONG · OPEN · вхід 100 · SL 99 · TP 102/);
   assert.doesNotMatch(ui.detail.textContent,/XRP|ALFA_CLEAN_BASELINE_OBSERVATION_ONLY|R24 Shadow|12\.64|8\.40|99 вар/);
 });
+
+test('contradictory cached READY with explicit baseline rejection cannot show phantom trade levels',()=>{
+  const ui=client(), item={symbol:'XRP_USDT',label:'XRP',short:'XRP',status:'READY',side:1,price:.767,entry:.7661,stop:.7546,tp:.7872,tick:.0001,
+    analysis_fresh:true,quote_valid:true,valid:true,rejection_codes:['ALFA_CLEAN_BASELINE_OBSERVATION_ONLY']};
+  const data={updated_ts:now,health:{status:'OK'}};
+  ui.highlight(item,data);
+  assert.match(ui.card.innerHTML,/Немає підтвердженого входу/);
+  assert.doesNotMatch(ui.card.innerHTML,/ЛІМІТКА ГОТОВА|ВХІД ГОТОВИЙ|ms-hl-levels|0\.7872/);
+  ui.highlight({...item,rejection_codes:[],v168_best_potential:{reason:'ALFA_CLEAN_BASELINE_OBSERVATION_ONLY'}},data);
+  assert.match(ui.card.innerHTML,/ВХІД ГОТОВИЙ/);
+  assert.match(ui.card.innerHTML,/ms-hl-levels/);
+});
