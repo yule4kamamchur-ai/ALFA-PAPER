@@ -2533,6 +2533,10 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 .ms-alpha-cell { white-space: nowrap; }
 .ms-alpha-badge {
   display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 10px;
