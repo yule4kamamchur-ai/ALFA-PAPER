@@ -2283,7 +2283,7 @@ body.bzu-multi-clean.atlas-studio {
 .atlas-studio #ms-signal-summary { font-size:10px; }
 /* v17.1.6.8: flat signal list in two groups (4 + 3), as approved.
    Keep one actual table and its keyboard/quote/event hooks. No individual asset tiles. */
-.atlas-studio .ms-right-col { --signal-cols:minmax(0,1.08fr) minmax(0,1.12fr) minmax(0,1.6fr) minmax(0,2.24fr); }
+.atlas-studio .ms-right-col { --signal-cols:minmax(0,1.08fr) minmax(0,1.12fr) minmax(0,.88fr) minmax(0,.98fr) minmax(0,2.24fr); }
 .atlas-studio .ms-right-col .ms-table-wrap { overflow:visible; min-width:0; }
 .atlas-studio .ms-right-col .ms-table { display:block; width:100%; min-width:0; border-collapse:separate; }
 .atlas-studio .ms-right-col .ms-table thead { display:block; position:static; width:auto; height:auto; padding:0; margin:0; overflow:visible; clip:auto; clip-path:none; white-space:normal; }
@@ -2292,7 +2292,7 @@ body.bzu-multi-clean.atlas-studio {
 .atlas-studio #ms-rows { display:block; border:1px solid #c5d5e319; border-radius:8px; overflow:visible; }
 .atlas-studio #ms-rows > tr:not(.ms-row) { display:block; }
 .atlas-studio #ms-rows > tr:not(.ms-row) > td { display:block; }
-.atlas-studio #ms-rows .ms-row { display:grid; grid-template-columns:var(--signal-cols); grid-template-areas:'asset price alpha decision'; align-items:center; gap:7px; min-width:0; padding:4px 6px; min-height:29px; border:0; border-bottom:1px solid #c5d5e311; border-radius:0; background:transparent; position:relative; }
+.atlas-studio #ms-rows .ms-row { display:grid; grid-template-columns:var(--signal-cols); grid-template-areas:'asset price direction alpha decision'; align-items:center; gap:7px; min-width:0; padding:4px 6px; min-height:29px; border:0; border-bottom:1px solid #c5d5e311; border-radius:0; background:transparent; position:relative; }
 .atlas-studio #ms-rows .ms-row:first-child { border-radius:7px 7px 0 0; }
 .atlas-studio #ms-rows .ms-row:last-child { border-bottom:0; border-radius:0 0 7px 7px; }
 .atlas-studio #ms-rows .ms-row:nth-child(6) { border-top:1px solid #9cb3cc55; }
@@ -2363,7 +2363,7 @@ body.bzu-multi-clean.atlas-studio {
   .atlas-studio .brand { flex-basis:100%; }
   .atlas-studio .ms-header-right { justify-content:flex-start; }
   .atlas-studio .ms-right-col .ms-table thead { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); clip-path:inset(50%); }
-  .atlas-studio #ms-rows .ms-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.4fr); grid-template-areas:'asset price alpha' 'decision decision decision'; gap:3px 6px; padding:5px 7px; }
+  .atlas-studio #ms-rows .ms-row { grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.85fr) minmax(0,.9fr); grid-template-areas:'asset price direction alpha' 'decision decision decision decision'; gap:3px 6px; padding:5px 7px; }
   .atlas-studio #ms-rows .ms-direction-cell { text-align:right; }
   .atlas-studio .ms-highlight-open .ms-hl-levels,.atlas-studio .ms-highlight-open .ms-sizing-bar:not(.ms-runner-protected) { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .atlas-studio .ms-chart-canvas { height:320px; min-height:280px!important; }
@@ -2529,15 +2529,10 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 .ms-q-group { display: inline-block; margin-left: 6px; font-size: 10.5px; color: #64748b; font-weight: 500; }
 
 /* v17.6 Alt-vs-BTC Relative Alpha badge in Ринкові сигнали */
-.atlas-studio #ms-rows .ms-alpha-cell { grid-area: alpha; display: flex; align-items: center; justify-content: flex-start; min-width: 0; white-space: normal; }
-.ms-alpha-cell { min-width: 0; white-space: normal; }
+.atlas-studio #ms-rows .ms-alpha-cell { grid-area: alpha; display: flex; align-items: center; justify-content: flex-start; white-space: nowrap; }
+.ms-alpha-cell { white-space: nowrap; }
 .ms-alpha-badge {
   display: inline-block;
-  box-sizing: border-box;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
   padding: 1px 6px;
   border-radius: 999px;
   font-size: 10px;
@@ -2573,3 +2568,48 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
   border-color: transparent;
   cursor: default;
 }
+
+/* ZenAlgo layers in the original Atlas grid */
+.atlas-studio #layers{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;flex:none}
+#layers select,#layers button,#home{font:inherit;font-size:11px;color:#b6c3dc;background:#182232;border:1px solid #344259;border-radius:7px;padding:4px 7px;cursor:pointer;max-width:100%}
+.atlas-studio #layers button[aria-pressed=true]{background:#193f57;color:#81ddff;border-color:#367b99}
+#ohlc,#freshness,#feed{font-size:11px;color:#afbdd3}#feed.up{color:#46e7ab}#feed.up:before{content:'● '}
+#ohlc{display:block;min-height:18px}
+#details,.modules{font-size:12px;color:#bac7da;margin-top:8px}
+.modules{padding:14px}.modules summary,#details summary{cursor:pointer;color:#8bdcff}
+.modules dl,#details dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px}
+.modules dd,#details dd{margin:0;overflow-wrap:anywhere}
+.atlas-studio .ms-decision-cell small,.atlas-studio .ms-decision-cell .ms-pill{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important}
+.atlas-studio .ms-direction-cell.ms-up,.atlas-studio .ms-pill.ms-up{color:#37dc99!important}
+.atlas-studio .ms-direction-cell.ms-dn,.atlas-studio .ms-pill.ms-dn{color:#ff6e85!important}
+.atlas-studio .ms-direction-cell.ms-flat,.atlas-studio .ms-pill.ms-flat{color:#a7afbf!important}
+.atlas-studio .atlas-first-screen{height:auto!important;max-height:none!important}
+
+.bz-score{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-top:10px}
+.bz-score b:first-child{color:#45dcab}.bz-score b:nth-child(2){color:#ff708a}
+#systems{color:#bfcbdf;font-size:12px;margin-top:8px}
+#systems summary{cursor:pointer;color:#8bdcff}
+#systems dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px}
+#systems dd{margin:0;overflow-wrap:anywhere}
+/* BZU suite: quieter price annotations and explicit data/route state. */
+.atlas-studio .chart-tools {gap:5px;flex-wrap:wrap}
+.atlas-studio .chart-tools button {font-weight:500;font-size:11px;padding:4px 8px}
+.atlas-studio .chart-tools button[aria-pressed="true"] {background:#253c4d;color:#96e1f0;border-color:#417291}
+.suite-chart-note {font-size:12px;line-height:1.45;color:#aebfce;min-height:0;overflow-wrap:anywhere}
+.suite-chart-note:empty {display:none}
+.suite-performance {padding:14px;margin-top:10px}
+.suite-performance h2 {font-size:15px;font-weight:600;margin:0 0 10px}
+.suite-performance small,.suite-muted {font-size:11px;color:#8b9aad}
+.suite-scroll {overflow-x:auto;max-width:100%}
+.suite-table {width:100%;font-size:12px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.suite-table th,.suite-table td {padding:7px 9px;border-bottom:1px solid #293447;vertical-align:top;text-align:left}
+.suite-table th {color:#8c9db3;font-weight:500;white-space:nowrap}
+.suite-table tbody tr:hover {background:#172637}
+.suite-table td:first-child {white-space:nowrap}
+.suite-long {color:#49cba6}.suite-short {color:#f27b88}.suite-flat {color:#8b9aad}
+.suite-role {color:#b7c8d4}
+.suite-table button {font-size:11px;padding:3px 6px;background:#182537;color:#97c9da;border:1px solid #3a4d61;border-radius:4px}
+.suite-route {margin-top:6px;display:flex;flex-wrap:wrap;gap:4px}
+.suite-route span {border:1px solid #2a3e50;border-radius:4px;padding:3px 6px;font-size:11px;color:#a8bdcd}
+
+#feed,#freshness{display:none!important}
