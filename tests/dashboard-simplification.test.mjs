@@ -12,14 +12,16 @@ const css=readFileSync(new URL('../live_terminal.css',import.meta.url),'utf8');
 const now=Date.now();
 function client(){
   const rows={querySelectorAll:()=>[]},card={querySelector:()=>null,classList:{add(){},remove(){}}};
-  const context={advisoryCard,renderAdvisory,paperSizingView,MAX_PAIRS,isPaperSymbol,window:{},document:{title:'Atlas',querySelector:()=>null,
-    getElementById:id=>({'ms-rows':rows,'ms-highlight':card}[id]||null)}};
+  const detail={children:[],set textContent(v){this.children=[];this.value=v},get textContent(){return [this.value,...this.children.map(x=>x.textContent)].join(' ')},appendChild(v){this.children.push(v)}};
+  const context={advisoryCard,renderAdvisory,paperSizingView,MAX_PAIRS,isPaperSymbol,window:{},document:{title:'Atlas',querySelector:()=>null,createElement:()=>({textContent:''}),
+    getElementById:id=>({'ms-rows':rows,'ms-highlight':card,'ms-v164-accounts':detail}[id]||null)}};
   vm.runInNewContext(source.replace(/^import .*$/gm,'').split("  if (document.readyState === 'loading')")[0]+
     `renderSelectedPanel=renderPositionTabs=()=>{};
     globalThis.render=d=>{latestData=d;renderTable(d,false)};
     globalThis.highlight=(item,d)=>{latestData=d;renderHighlight(item)};
+    globalThis.research=d=>{latestData=d;renderResearch()};
     })();`, context);
-  return {render:context.render,highlight:context.highlight,rows,card};
+  return {render:context.render,highlight:context.highlight,research:context.research,rows,card,detail};
 }
 
 test('open-position sizing keeps persisted amounts and removes redundant detail',()=>{
@@ -125,4 +127,16 @@ test('actual signal view hides sole passive baseline, retains substantive reject
 
 test('legacy detail never renders unevaluated previews or research-only reasons',()=>{
   assert.doesNotMatch(source,/Дослідницький preview|Лише дослідницький сценарій — не рішення Active PAPER/);
+});
+
+test('cached raw diagnostic rendering hides research observations but retains real portfolio positions and rejection',()=>{
+  const ui=client(), old={reason:'ALFA_CLEAN_BASELINE_OBSERVATION_ONLY',final_admission_status:'NOT_EVALUATED',money_basis:'LEGACY_100_RISK_5',rr:1.835,
+    planned_loss_usd:8.3959,net_tp_usd:12.6421,tp:.7872};
+  ui.research({parallel_v164:{accounts:{PAPER:{mode:'PAPER_SEPARATE_ACCOUNT',equity_usdt:500,trades:0,realised_usdt:0,open_count:1,
+    v168:{XRP_USDT:{rejections:[old.reason],best_target_option:old,target_options:[old],target_option_count:99,research24:{a:'SHADOW'},entry_routes:{SMC_FVG:old.reason}},
+      NEAR_USDT:{rejections:[old.reason,'SMC_NO_STRUCTURAL_TARGET']}},
+    open_positions:[{symbol:'SOL_USDT',side:1,phase:'OPEN',entry:100,stop:99,tp:102,pnl_usd:0}]}}}});
+  assert.match(ui.detail.textContent,/NEAR: немає структурної цілі/);
+  assert.match(ui.detail.textContent,/SOL_USDT · LONG · OPEN · вхід 100 · SL 99 · TP 102/);
+  assert.doesNotMatch(ui.detail.textContent,/XRP|ALFA_CLEAN_BASELINE_OBSERVATION_ONLY|R24 Shadow|12\.64|8\.40|99 вар/);
 });
