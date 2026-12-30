@@ -7,6 +7,7 @@ on:
       - 'multi_scanner.js'
       - 'paper-setups.js'
       - 'btc-admission.js'
+      - 'paper-entry-context.js'
       - 'pages-reader.js'
       - 'app.js'
       - 'worker/**'

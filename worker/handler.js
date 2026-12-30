@@ -1,5 +1,5 @@
-import {createBtcAdmissionLedger} from "../btc-admission.js?v=20261229-btc-admission-1";
-import {projectAtlasData,projectAtlasEvents,isSupportedPaperSession} from "./atlas-data.js?v=20261229-btc-admission-1";
+import {createBtcAdmissionLedger} from "../btc-admission.js?v=20261230-entry-context-1";
+import {projectAtlasData,projectAtlasEvents,isSupportedPaperSession} from "./atlas-data.js?v=20261230-entry-context-1";
 // Credential-free ALFA public view. Only the fixed public ALFA runtime source is read.
 const COMMON = {
   "Cache-Control": "private, no-store",

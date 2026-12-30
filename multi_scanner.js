@@ -1,10 +1,10 @@
-import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261229-btc-admission-1';
+import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261230-entry-context-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-rr-floor-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-2';
 import { positionRisk } from './live-position-risk.js?v=20261228-live-risk-2';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261229-btc-admission-1";
-import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261229-btc-admission-1";
+import { readPageData } from "./pages-reader.js?v=20261230-entry-context-1";
+import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261230-entry-context-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */
@@ -974,6 +974,118 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     return 'BTC при допуску (LIMIT — постановка; доступні записи) · '+pieces.join(' | ');
   }
 
+  // Native fill-time context is independent of the older admission cache.
+  // An unavailable receipt is not reconstructed from a later market view.
+  function entryContext(row,kind='FILL'){
+    const r=kind==='FILL'?row?.entry_context:row?.placement_context;
+    const at=kind==='FILL'?row?.opened_ts:row?.placed_ts;
+    if(!r||r.version!=='ALFA_ENTRY_CONTEXT_V1'||r.event_kind!==kind||
+      !['NATIVE','DISPLAY_UNKNOWN'].includes(r.receipt_origin)||
+      !['OBSERVED','PARTIAL','UNKNOWN'].includes(r.status)||r.symbol!==row?.symbol||r.side!==row?.side||
+      r.entry_context_timestamp!==at||!Number.isSafeInteger(at)||r.placed_ts!==row.placed_ts||
+      r.opened_ts!==(kind==='FILL'?row.opened_ts:null))return null;
+    return r;
+  }
+  function btcEntryRelation(row,kind='FILL'){
+    const r=entryContext(row,kind),macro=({BULLISH:1,BEARISH:-1,NEUTRAL:0})[r?.btc_macro_at_entry];
+    return r?.receipt_origin==='NATIVE'&&r.status!=='UNKNOWN'&&[-1,0,1].includes(macro)&&[-1,1].includes(row.side)&&
+      r.btc_alignment_at_entry===(macro===0?'NEUTRAL':macro===row.side?'WITH':'AGAINST')?r.btc_alignment_at_entry:'UNKNOWN';
+  }
+  const btcRelations={WITH:'за BTC',AGAINST:'проти BTC',NEUTRAL:'нейтрально',UNKNOWN:'невідомо'};
+  const macroLabels={BULLISH:'висхідний',BEARISH:'низхідний',NEUTRAL:'нейтральний',UNKNOWN:'невідомо'};
+  const smtLabels={ALIGNED:'за напрямком',OPPOSITE:'проти',NO_SIGNAL:'немає сигналу',UNKNOWN:'невідомо'};
+  const reasonText={
+    NATIVE_CONTEXT_UNAVAILABLE:'немає збереженого контексту',
+    NO_CAUSAL_SNAPSHOT:'немає причинного знімка до події',
+    STALE_OR_FUTURE_SOURCE:'джерело несвіже або після події',
+    INVALID_CONTEXT_IDENTITY:'не збігається ідентичність події',
+    INVALID_CONTEXT_STATUS:'суперечлива повнота контексту',
+    INVALID_OR_STALE_FIELD_EVIDENCE:'несвіже / некоректне підтвердження поля',
+    PARTIAL_CONTEXT:'не всі джерела підтверджені',
+    SOURCE_UNAVAILABLE:'джерело недоступне'
+  };
+  function contextReason(code){return typeof code==='string'&&/^[A-Z0-9_]{1,80}$/.test(code)?(reasonText[code]||code):'немає підтвердження';}
+  const contextClocks={
+    NATIVE_MARKET_ADMISSION:'виконання MARKET у журналі',
+    NATIVE_LIMIT_PLACEMENT:'постановка LIMIT у журналі',
+    NATIVE_LIMIT_BAR_CLOSE:'закриття бару (модель LIMIT)',
+    NATIVE_LIMIT_QUOTE:'котирування (модель LIMIT)',
+    NATIVE_LIMIT_LEDGER_OPENED_TS:'час виконання LIMIT у журналі'
+  };
+  function contextTitle(r,kind){
+    if(!r)return 'Немає збереженого підтвердження події; поточний BTC не є його заміною.';
+    const detail=Object.entries(r.source||{}).map(([k,v])=>k+': '+(v?.kind&&Number.isFinite(v.age_ms)?v.kind+' · вік '+(v.age_ms/1000).toFixed(1)+' с':contextReason(v?.reason)));
+    return (kind==='FILL'?'Виконання':'Постановка LIMIT')+' · '+kyivChartTime(r.entry_context_timestamp,true)+' Київ · '+(contextClocks[r.event_clock]||'годинник невідомий')+' · '+detail.join(' | ');
+  }
+  function contextBadge(row,kind,compact=false){
+    const r=entryContext(row,kind),state=r?.btc_macro_at_entry;
+    const rel=btcEntryRelation(row,kind);
+    const leader=r?.is_leader===true?'так':r?.is_leader===false?'ні':'невідомо';
+    const label=(kind==='FILL'?'BTC на вході':'BTC при постановці')+': '+(macroLabels[state]||'невідомо')+' · '+btcRelations[rel];
+    const missingFields=[['btc_macro','BTC'],['relative_alpha','Лідер'],['smt','SMT']].filter(([k])=>r?.source?.[k]?.reason)
+      .map(([k,name])=>name+': '+contextReason(r.source[k].reason));
+    const detail=label+' · SMT: '+(smtLabels[r?.smt_status]||'невідомо')+' · Лідер: '+leader+
+      (r?.event_clock&&contextClocks[r.event_clock]?' · '+contextClocks[r.event_clock]:'')+
+      (r?.status!=='OBSERVED'?' · Причина: '+(r?.status==='PARTIAL'&&missingFields.length?missingFields.join('; '):contextReason(r?.reason||'NATIVE_CONTEXT_UNAVAILABLE')):'');
+    const small=rel==='WITH'?'BTC за':rel==='AGAINST'?'BTC проти':rel==='NEUTRAL'?'BTC ↔':'BTC ?';
+    const cls=rel==='WITH'?'ms-up':rel==='AGAINST'?'ms-dn':'muted';
+    return '<small class="ms-btc-admission ms-entry-context '+cls+'" title="'+escapeHtml(contextTitle(r,kind))+'">'+escapeHtml(compact?small:detail)+'</small>';
+  }
+  function btcEntryBadges(row,compact=false){
+    const pending=row?.phase==='PENDING_LIMIT';
+    const limit=row?.order_type==='LIMIT'||row?.route==='LIMIT';
+    const kind=pending?'PLACEMENT':'FILL';
+    if(compact)return contextBadge(row,kind,true);
+    const native=contextBadge(row,kind);
+    const second=limit&&!pending?contextBadge(row,'PLACEMENT'):'';
+    // Earlier exact receipts are retained as historical admission evidence;
+    // never used for fill classification or the HF sample aggregation.
+    const legacy=btcAdmissionRelation(row)!=='UNKNOWN'&&(limit?entryContext(row,'PLACEMENT')?.receipt_origin!=='NATIVE':entryContext(row,'FILL')?.receipt_origin!=='NATIVE')?
+      '<small class="ms-btc-admission ms-entry-context muted">Довідково, при допуску'+(limit?' (постановка LIMIT)':'')+': '+escapeHtml(btcAdmissionLabel(row))+'</small>':'';
+    return '<span class="ms-entry-context-stack">'+native+second+legacy+'</span>';
+  }
+  function btcEntryStats(rows){
+    const valid=rows.filter(r=>r.entry_profile==='HIGH_FREQ_PAPER_V1'&&r.close_origin==='BOT'&&r.reason!=='MANUAL_CLOSE'&&typeof r.net_usd==='number'&&Number.isFinite(r.net_usd));
+    return 'BTC на момент виконання · HF, закриття ботом (доступні записи) · '+['WITH','AGAINST','NEUTRAL','UNKNOWN'].map(k=>{
+      const group=valid.filter(r=>btcEntryRelation(r)===k),wins=group.filter(r=>r.net_usd>0).length,losses=group.filter(r=>r.net_usd<0).length;
+      return btcRelations[k]+': '+group.length+' уг. · '+wins+' + / '+losses+' − · '+fmtSigned(group.reduce((s,r)=>s+r.net_usd,0))+' USDT';
+    }).join(' | ');
+  }
+  function renderPaperSample(){
+    const pane=$('ms-paper-sample');if(!pane)return;
+    const value=$('ms-paper-sample-value'),note=$('ms-paper-sample-note'),groups=$('ms-paper-sample-groups'),progress=$('ms-paper-sample-progress');
+    if(!value||!note||!groups||!progress)return;
+    const s=latestData?.main_summary?.paper_sample;
+    const box=x=>x&&Number.isSafeInteger(x.n)&&x.n>=0&&['wins','losses','breakeven'].every(k=>Number.isSafeInteger(x[k])&&x[k]>=0)&&
+      x.wins+x.losses+x.breakeven===x.n&&typeof x.net_usd==='number'&&Number.isFinite(x.net_usd);
+    const categories=[['execution','Виконання',{MARKET:'MARKET',LIMIT:'LIMIT',UNKNOWN:'Невідомо'}],
+      ['btc','BTC на вході',{WITH:'За BTC',AGAINST:'Проти BTC',NEUTRAL:'Нейтрально',UNKNOWN:'Невідомо'}],
+      ['family','Маршрути',{BASE:'5 базових',ICT:'4 ICT',UNKNOWN:'Невідомо'}]];
+    const valid=s?.version==='ALFA_HF_SAMPLE_VIEW_V1'&&s.profile==='HIGH_FREQ_PAPER_V1'&&s.session_id===latestData?.main_summary?.financial_session_id&&
+      s.asof_ts===latestData.updated_ts&&s.minimum===20&&s.target===30&&['COMPLETE','PARTIAL'].includes(s.status)&&box(s.total)&&
+      categories.every(([key,,labels])=>Object.keys(labels).every(k=>box(s[key]?.[k]))&&
+        ['n','wins','losses','breakeven'].every(k=>Object.keys(labels).reduce((v,g)=>v+s[key][g][k],0)===s.total[k])&&
+        Math.abs(Object.keys(labels).reduce((v,g)=>v+s[key][g].net_usd,0)-s.total.net_usd)<.031);
+    if(!valid){
+      value.textContent='— / 30 закритих угод';note.textContent='Вибірку не підтверджено: потрібні актуальні записи поточної сесії.';
+      progress.hidden=true;groups.textContent='';return;
+    }
+    const partial=s.status==='PARTIAL',prefix=partial?'≥':'';
+    value.textContent=prefix+s.total.n+' / 30 закритих угод';
+    progress.hidden=false;progress.max=s.target;progress.value=Math.min(s.total.n,s.target);
+    const stale=isSnapshotStale(latestData);
+    const excluded=s.excluded||{};
+    const counts=['manual','other_profile','outside_scope','unknown_origin','ambiguous','conflicts','manual_outside_scope'].map(k=>Number.isSafeInteger(excluded[k])?excluded[k]:0);
+    note.textContent= 'HF · лише закриття ботом · '+s.total.wins+' + / '+s.total.losses+' − / '+s.total.breakeven+' 0 · '+fmtSigned(s.total.net_usd)+' USDT'+
+      ' · Мін. 20: '+(s.total.n>=20?'✓':(partial?'≤':'')+(20-s.total.n)+' ще')+' · Ціль 30: '+(s.total.n>=30?'✓':(partial?'≤':'')+(30-s.total.n)+' ще')+
+      (partial?' · лише доступні записи, точна повнота невідома':'')+
+      ' · поза вибіркою: ручні '+counts[0]+', інші профілі '+counts[1]+', до відліку '+counts[2]+(counts[6]?' (ручні '+counts[6]+')':'')+
+      (counts[3]+counts[4]+counts[5]?' · непідтверджені/конфліктні '+(counts[3]+counts[4]+counts[5]):'')+
+      ' · '+(stale?'останній підтверджений зріз (дані несвіжі)':'зріз')+' '+kyivChartTime(s.asof_ts,true)+' Київ';
+    groups.innerHTML=categories.map(([key,title,labels])=>'<div class="ms-sample-group"><strong>'+escapeHtml(title)+'</strong>'+
+      Object.entries(labels).map(([k,label])=>{const t=s[key][k];return '<span><b>'+escapeHtml(label)+'</b> '+t.n+' · '+t.wins+' + / '+t.losses+' − / '+t.breakeven+' 0 · <em class="'+(t.net_usd>0?'ms-up':t.net_usd<0?'ms-dn':'muted')+'">'+escapeHtml(fmtSigned(t.net_usd))+' USDT</em></span>';}).join('')+'</div>').join('');
+  }
+
   function renderHighlight(item, decision = decisionView(item, isSnapshotStale(latestData))) {
     const card = $('ms-highlight');
     if (!card) return;
@@ -1019,7 +1131,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div>
           <h3 class="ms-hl-sym">${escapeHtml(item.label)} <span class="ms-hl-price" id="ms-hl-live-price">${fmtPrice(price, item.tick)} USDT</span></h3>
           <p class="ms-hl-sub"${openClass && item.setup_ua ? ` title="${escapeHtml(item.setup_ua)}"`:''}>${openClass?'':escapeHtml(item.cluster_ua || '')+' · '}${openClass?positionDirectionBadge(decision.direction,openClass):`<strong class="${decision.actionable?sideCls:'ms-flat'}">${escapeHtml(decision.direction)}</strong>`}${openClass?'':setup}</p>
-          ${item.status==='IN_TRADE'&&['OPEN','PENDING_LIMIT'].includes(item.phase)?btcAdmissionBadge(item):''}
+          ${item.status==='IN_TRADE'&&['OPEN','PENDING_LIMIT'].includes(item.phase)?btcEntryBadges(item):''}
         </div>
         <div class="ms-hl-actions"><a class="ms-mexc-btn" href="${escapeHtml('https://www.mexc.com/futures/' + encodeURIComponent(item.symbol))}" target="_blank" rel="noopener">MEXC ↗</a></div>
       </div>
@@ -1174,11 +1286,11 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     pruneRiskSegments(data);
     const active=(data.instruments||[]).filter(i=>openPositionClass(i));
     const bySymbol=new Map(active.map(i=>[i.symbol,i]));
-    const key=JSON.stringify(active.map(i=>[i.symbol,i.short||i.symbol,btcAdmissionRelation(i)]));
+    const key=JSON.stringify(active.map(i=>[i.symbol,i.short||i.symbol,btcEntryBadges(i,true)]));
     if(key!==positionTabsKey){
       tabs.innerHTML=active.map(i=>{
         const pnl=positionPnl(i,data);
-        return `<button type="button" class="atlas-position-tab" data-asset="${escapeHtml(i.symbol)}" data-tone="${pnl.tone}" aria-pressed="${i.symbol===selectedSymbol}"><strong class="atlas-tab-name">${escapeHtml(i.short||i.symbol.replace('_USDT',''))}</strong>${btcAdmissionBadge(i,true)}<span class="atlas-tab-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(i.symbol)}" title="${escapeHtml(pnlTitle(pnl))}">${escapeHtml(tabPnlLabel(pnl))}</span><span class="p1-tab"></span></button>`;
+        return `<button type="button" class="atlas-position-tab" data-asset="${escapeHtml(i.symbol)}" data-tone="${pnl.tone}" aria-pressed="${i.symbol===selectedSymbol}"><strong class="atlas-tab-name">${escapeHtml(i.short||i.symbol.replace('_USDT',''))}</strong>${btcEntryBadges(i,true)}<span class="atlas-tab-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(i.symbol)}" title="${escapeHtml(pnlTitle(pnl))}">${escapeHtml(tabPnlLabel(pnl))}</span><span class="p1-tab"></span></button>`;
       }).join('');
       for(const button of tabs.querySelectorAll('[data-asset]'))button.addEventListener('click',()=>selectAsset(button.dataset.asset));
       positionTabsKey=key;
@@ -1998,6 +2110,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     return `Незалежний журнал ALFA PAPER · початок поточної сесії: ${stamp}${start===null?'':' Київ'} · стартовий баланс: ${Number.isFinite(base)&&base>=0?base+' USDT':'невідомо'}${sessionId} · MDD за сканами: ${drawdown} · попередня історія не входить до поточної сесії`;
   }
   function renderHistorySummary(now=Date.now()) {
+    renderPaperSample();
     if(!latestData)return;
     const session=$('ms-alfa-session');if(session)session.textContent=paperSessionLabel(latestData);
     const epoch=latestData.main_summary?.evaluation_epoch;
@@ -2065,7 +2178,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     }
     if(epoch===null){kpis.textContent='Підтверджені показники нової сесії недоступні';tbody.innerHTML='<tr><td colspan="5" class="ms-empty">Очікуємо підтверджену історію нової сесії.</td></tr>';if(originStats)originStats.textContent='';return;}
     if(historyOriginFilter!=='ALL')rows=rows.filter(r=>origin(r)===historyOriginFilter);
-    if(btcStats)btcStats.textContent=btcAdmissionStats(rows);
+    if(btcStats)btcStats.textContent=btcEntryStats(rows);
     const total = rows.length;
     const wins = rows.filter((r) => Number(r.net_usd || 0) > 0).length;
     const losses = rows.filter((r) => Number(r.net_usd || 0) < 0).length;
@@ -2108,7 +2221,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       return `
         <tr>
           <td><strong>${r.closed_kyiv || '—'}</strong>${r.opened_kyiv ? `<small>відкр. ${r.opened_kyiv}</small>` : ''}</td>
-          <td><strong>${r.label || r.symbol}</strong> · <span class="${sideCls}">${r.side_ua || (r.side === 1 ? 'LONG ↑' : 'SHORT ↓')}</span><small>${setupTxt}${r.tp1_hit ? ` · ⚡ TP1 ${Math.round(100*Number(r.partial_pct ?? .5))}%` : ''}</small>${btcAdmissionBadge(r)}</td>
+          <td><strong>${r.label || r.symbol}</strong> · <span class="${sideCls}">${r.side_ua || (r.side === 1 ? 'LONG ↑' : 'SHORT ↓')}</span><small>${setupTxt}${r.tp1_hit ? ` · ⚡ TP1 ${Math.round(100*Number(r.partial_pct ?? .5))}%` : ''}</small>${btcEntryBadges(r)}</td>
           <td class="ms-num">${fmtPrice(r.entry, tick)} → ${fmtPrice(r.exit, tick)}</td>
           <td class="ms-num ${resCls}"><strong>${fmtSigned(usd)} USDT</strong><small>${fmtSigned(nr)} R</small></td>
           <td><span class="ms-reason-pill ${pillCls}">${escapeHtml(reasonTxt)}</span><small class="ms-close-origin">${isManualOrigin ? 'Закрито вручну людиною' + (r.manual_actor ? ' (' + escapeHtml(r.manual_actor) + ')' : '') : origin(r)==='BOT'?'Закрито ботом':'Походження невідоме'}</small>${stopAudit}${touchAudit}${processedAudit}</td>
@@ -2275,6 +2388,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
 
   let lastDecisionStale = null;
   function refreshDecisionStatus() {
+    renderPaperSample();
     if (!latestData) return;
     renderMeta(latestData);
     const stale = isSnapshotStale(latestData);
