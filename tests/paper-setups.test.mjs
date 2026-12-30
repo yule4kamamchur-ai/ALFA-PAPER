@@ -63,7 +63,7 @@ test('display card and clickable modal use only the native five routes',()=>{
   assert.doesNotMatch(body,/MEMORY_RETEST|R24_|LOCAL_M5_BOS/);
   assert.equal((body.match(/<tr>/g)||[]).length,5);
   context.render({main_summary:{},quarantine_monitor:monitor});
-  assert.match(nodes['ms-quarantine-count'].textContent,/Очікуємо дані/);
+  assert.match(nodes['ms-quarantine-count'].textContent,/Немає підтвердження/);
   assert.doesNotMatch(nodes['ms-quarantine-routes'].innerHTML,/MEMORY_RETEST|SMC_FVG/);
 });
 
@@ -315,7 +315,7 @@ test('real GitHub Pages reader → projected snapshot → actual card/modal rend
   assert.doesNotMatch(table,/MEMORY_RETEST|R24_|ICT_SMT|>—<\/td>/);
   d.main_summary.clean_profile=projectCleanProfile({...currentProfile,max_native_cost_r:.13});
   context.render(d);
-  assert.equal(nodes['ms-quarantine-count'].textContent,'Очікуємо дані');
+  assert.equal(nodes['ms-quarantine-count'].textContent,'Немає підтвердження');
   assert.match(nodes['ms-paper-economics'].textContent,/не підтверджено/);
 });
 
@@ -331,5 +331,5 @@ test('actual entry advances for UI-only edit and unchanged projector imports ret
     ['../worker/atlas-data.js','../paper-setups.js'],
     ['../app.js','./pages-reader.js']
   ];
-  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v='+(dependency==='./multi_scanner.js'?'20261229-active-only-1':'20261229-ict-profile-1')),file+' → '+dependency);
+  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v='+(dependency==='./multi_scanner.js'?'20261229-btc-admission-1':'20261229-btc-admission-1')),file+' → '+dependency);
 });

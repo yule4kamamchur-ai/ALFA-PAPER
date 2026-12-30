@@ -1,6 +1,7 @@
+import { createBtcAdmissionLedger } from './btc-admission.js?v=20261229-btc-admission-1';
 import { projectAdvisories } from './p1-advisory.js?v=20261228-live-risk-2';
-import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js?v=20261229-ict-profile-1';
-import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20261229-ict-profile-1';
+import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js?v=20261229-btc-admission-1';
+import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20261229-btc-admission-1';
 
 // These are fixed, public READ paths for the same ALFA runtime branch. The
 // alternate Raw spelling has a different delivery/cache path. The documented
@@ -38,6 +39,8 @@ async function readLimited(response, max=MAX_BYTES) {
 }
 
 export function createPagesReader(fetcher=(...args)=>fetch(...args), clock=()=>Date.now(), {feedEnabled=true}={}) {
+  let storage=null;try{storage=globalThis.localStorage??null;}catch{}
+  const btcLedger=createBtcAdmissionLedger({storage});
   let best=null, inFlight=null, pollFinished=-Infinity;
   let apiNext=0, rawNext=0, feedNext=0, apiDeniedCount=0, diagnostics=[];
   function apiBackoff(response, at) {
@@ -78,7 +81,7 @@ export function createPagesReader(fetcher=(...args)=>fetch(...args), clock=()=>D
       // Apply existing closed/healthy ALFA PAPER schema and allowlist. Never
       // expose the raw state, accept BZU, fabricate new timestamps, or regress.
       const core=projectPublicRuntime(raw,clock());
-      const atlas=projectAtlasData(raw,core);
+      const atlas=projectAtlasData(raw,core,btcLedger);
       projectAdvisories(raw,atlas);
       return {core,atlas,source:label,at:atlas.updated_ts};
     } catch (e) { diagnostics.push(`${label}:${ctl.signal.aborted?'timeout':(/^(HTTP_\d{3}|unexpected_redirect|invalid_body_size|invalid_mime)$/.test(String(e?.message))?e.message:'invalid_or_unavailable')}`);return null; }

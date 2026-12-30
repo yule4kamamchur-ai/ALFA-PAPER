@@ -1,4 +1,5 @@
-import {projectAtlasData,projectAtlasEvents,isSupportedPaperSession} from "./atlas-data.js?v=20261229-ict-profile-1";
+import {createBtcAdmissionLedger} from "../btc-admission.js?v=20261229-btc-admission-1";
+import {projectAtlasData,projectAtlasEvents,isSupportedPaperSession} from "./atlas-data.js?v=20261229-btc-admission-1";
 // Credential-free ALFA public view. Only the fixed public ALFA runtime source is read.
 const COMMON = {
   "Cache-Control": "private, no-store",
@@ -406,6 +407,7 @@ function refReader(fetcher) {
 }
 const verifiedTime = data=>data ? (data.updated_ts ?? Date.parse(data.state_at)) : 0;
 export function createHandler(assets,{fetcher=runtimeFetch}={}) {
+  const btcLedger=createBtcAdmissionLedger();
   const readHead=refReader(fetcher);
   async function newest(project) {
     let primary, error;
@@ -445,7 +447,7 @@ export function createHandler(assets,{fetcher=runtimeFetch}={}) {
     try {
       const original=pathname!=="/public_state.json";
       const selection=await newest(original
-        ? (raw)=>projectAtlasData(raw,projectPublicRuntime(raw)) : projectPublicRuntime);
+        ? (raw)=>projectAtlasData(raw,projectPublicRuntime(raw),btcLedger) : projectPublicRuntime);
       const {data}=selection;
       if(!data){
         console.warn("ALFA_UPSTREAM",stageOf(selection.error));

@@ -6,6 +6,7 @@ on:
       - 'index.html'
       - 'multi_scanner.js'
       - 'paper-setups.js'
+      - 'btc-admission.js'
       - 'pages-reader.js'
       - 'app.js'
       - 'worker/**'
