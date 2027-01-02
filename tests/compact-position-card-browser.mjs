@@ -25,7 +25,7 @@ try{
   const openAt=clock-30000;
   function state(){
     const filled={symbol:'ORDI_USDT',side:-1,phase:'OPEN',opened_ts:openAt,initial_stop:2.065,entry:2.03,stop:2.0,tp:target,
-      stop_effective_ts:openAt+1000,tick:.001,pnl_usd:0,status:'IN_TRADE',order_type:'MARKET',be_armed:true,trade_id:'test-open',rr:2.49,grandfathered_5_7:true,
+      stop_effective_ts:openAt+1000,tick:.001,pnl_usd:-.47,status:'IN_TRADE',order_type:'MARKET',be_armed:true,trade_id:'test-open',rr:2.49,grandfathered_5_7:true,
       sizing:missing?{}:{position_usdt:330,contracts:90,v168_leverage:5,v168_margin_usd:66,portfolio_reserved_risk_usd:6.67,v168_planned_loss_cost_usd:.97,v168_net_tp_usd:10.40,v168_net_rr_usd:1.56}};
     const eth={symbol:'ETH_USDT',label:'Ethereum (ETH)',short:'ETH',side:-1,phase:'OPEN',opened_ts:openAt,initial_stop:1533.23,entry:1509.49,stop:1533.23,tp:1462.17,tick:.01,
       current_price:1499.83,price:1499.83,bid:1499.82,ask:1499.83,v168_checked_quote_ts:clock-1000,pnl_usd:1.35,status:'IN_TRADE',order_type:'MARKET',trade_id:'fixture-eth',rr:1.99,v171_runner:true,
@@ -74,26 +74,45 @@ try{
     const layout=await card.evaluate(el=>{
       const header=el.querySelector('.ms-open-header'),status=el.querySelector('.ms-open-status-row'),levels=el.querySelector('.ms-open-levels');
       const rect=n=>{const b=n.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,overflow:n.scrollWidth-n.clientWidth}};
-      return {header:rect(header),headerCells:[...header.children].map(rect),status:rect(status),statusCells:[...status.children].map(rect),levelGroup:rect(levels),rows:[...levels.children].map(r=>({ ...rect(r),display:getComputedStyle(r).display,cells:[...r.children].map(rect)}))};
+      const style=n=>{const s=getComputedStyle(n);return {display:s.display,border:s.borderTopStyle,borderWidth:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),backgroundColor:s.backgroundColor,backgroundImage:s.backgroundImage,gap:parseFloat(s.columnGap),columns:s.gridTemplateColumns}};
+      return {outer:style(el),tone:el.classList.contains('ms-highlight-profit')?'profit':el.classList.contains('ms-highlight-loss')?'loss':'neutral',header:{...rect(header),style:style(header)},headerCells:[...header.children].map(rect),status:{...rect(status),style:style(status)},statusCells:[...status.children].map(rect),levelGroup:{...rect(levels),style:style(levels)},tiles:[...levels.children].map(r=>({...rect(r),style:style(r),cells:[...r.children].map(rect)}))};
     });
     assert.ok(layout.header.overflow<=1,'header overflow '+width);
-    assert.ok(layout.status.overflow<=1,'status overflow '+width);
-    assert.ok(layout.levelGroup.overflow<=1,'level outline overflow '+width);
+    assert.ok(layout.status.overflow<=1,'result strip overflow '+width);
+    assert.ok(layout.levelGroup.overflow<=1,'level grid overflow '+width);
     assert.equal(layout.headerCells.length,4);assert.ok(layout.headerCells[0].overflow<=1,'asset truncated at '+width);assert.equal(layout.statusCells.length,2);
-    assert.equal(layout.rows.length,3);
+    const borders=[layout.header,layout.status,...layout.tiles];
+    for(const block of borders){
+      assert.equal(block.style.border,'solid');
+      assert.ok(block.style.borderWidth>=1&&block.style.radius>=7,'missing separate rounded block');
+      assert.ok(block.style.backgroundColor!=='rgba(0, 0, 0, 0)'||block.style.backgroundImage!=='none','missing separate filled surface');
+    }
+    assert.equal(layout.tiles.length,3);assert.equal(layout.levelGroup.style.display,'grid');
+    assert.equal(layout.levelGroup.style.borderWidth,0,'group should not be a shared outlined card');
+    assert.ok(layout.levelGroup.style.gap>=4,'tiles need visible spacing');
     for(const cells of [layout.headerCells,layout.statusCells]){
       const mid=c=>c.y+c.h/2;
       assert.ok(cells.every(c=>Math.abs(mid(c)-mid(cells[0]))<3),'header or status left same row at '+width);
     }
-    for(const row of layout.rows){
-      assert.equal(row.display,'grid');assert.equal(row.cells.length,3);
-      assert.ok(row.overflow<=1,'row overflow '+width);
-      assert.ok(Math.abs(row.w-layout.rows[0].w)<=1);
-      assert.ok(row.cells.every((c,i)=>Math.abs(c.x-layout.rows[0].cells[i].x)<=1),'column mismatch '+width);
-      assert.ok(row.cells.every(c=>c.overflow<=1),'cell overflow '+width+JSON.stringify(row.cells));
+    for(const tile of layout.tiles){
+      assert.equal(tile.style.display,'grid');assert.equal(tile.cells.length,3);
+      assert.ok(tile.overflow<=1,'tile overflow '+width);
+      assert.ok(Math.abs(tile.w-layout.tiles[0].w)<=1,'unequal tile widths '+width);
+      assert.ok(tile.cells.every(c=>c.overflow<=1),'tile cell overflow '+width+JSON.stringify(tile.cells));
     }
-    assert.ok(layout.rows[0].y<layout.rows[1].y&&layout.rows[1].y<layout.rows[2].y);
-    console.log('OPEN card '+width+'px: header 4 cells, status 2 cells, levels 3×3, no overflow.');
+    if(width<=360){
+      assert.ok(layout.tiles.every(t=>Math.abs(t.x-layout.tiles[0].x)<=1));
+      assert.ok(layout.tiles[0].y<layout.tiles[1].y&&layout.tiles[1].y<layout.tiles[2].y);
+    }else{
+      assert.ok(layout.tiles.every(t=>Math.abs(t.y-layout.tiles[0].y)<=1));
+      assert.ok(layout.tiles[0].x<layout.tiles[1].x&&layout.tiles[1].x<layout.tiles[2].x);
+      assert.ok(layout.tiles[1].x-layout.tiles[0].x-layout.tiles[0].w>=3);
+      assert.ok(layout.tiles[2].x-layout.tiles[1].x-layout.tiles[1].w>=3);
+    }
+    // Assert the pre-existing ALFA outer profit/loss backgrounds, not MOON grey.
+    if(layout.tone==='profit')assert.equal(layout.outer.backgroundImage,'linear-gradient(145deg, rgb(220, 250, 233), rgb(197, 237, 219) 55%, rgb(239, 252, 244))');
+    if(layout.tone==='loss')assert.equal(layout.outer.backgroundImage,'linear-gradient(145deg, rgb(255, 240, 241), rgb(255, 220, 226) 55%, rgb(255, 242, 243))');
+    console.log('OPEN tiled card '+width+'px: framed header/result, 3 separate equal tiles, '+layout.tone+' ALFA outer unchanged, no overflow.');
   };
   await page.goto(origin);
   await levels.waitFor({timeout:15000});
@@ -102,6 +121,9 @@ try{
   assert.match(await level(2).innerText(),/ТЕЙК-ПРОФІТ[\s\S]*1\.943[\s\S]*\+10\.40 USDT[\s\S]*R:R 1\.56 \(вал\. 2\.49\)/);
   assert.match(await level(1).locator('.ms-open-level-label').getAttribute('title'),/перенесено/);
   assert.equal(await card.locator('.ms-sizing-bar').count(),0);
+  await mkdir(resolve(root,'artifacts'),{recursive:true});
+  await checkLayout(1280);
+  await card.screenshot({path:resolve(root,'artifacts','open-card-after-loss-desktop.png'),animations:'disabled'});
   await page.locator('#ms-rows [data-symbol="ETH_USDT"]').click();
   assert.match(await card.locator('.ms-open-header').innerText(),/Ethereum[\s\S]*1499\.83 USDT[\s\S]*↘ SHORT[\s\S]*MEXC/);
   assert.match(await card.locator('.ms-open-status-row').innerText(),/\+1\.35 USDT/);
@@ -119,7 +141,7 @@ try{
     await checkLayout(width);
     if([390,1280].includes(width)) await card.screenshot({path:resolve(root,'artifacts',width===390?'open-card-after-mobile.png':'open-card-after-desktop.png'),animations:'disabled'});
   }
-  await writeFile(resolve(root,'artifacts','README.txt'),'Mocked ETH PAPER fixture; screenshots from real dashboard entry point via Chromium at 390px and 1280px viewport. No live ledger, no credentials, no trading or exchange requests. Values are fixed fixture presentation data.\n');
+  await writeFile(resolve(root,'artifacts','README.txt'),'Mocked ETH positive and ORDI negative PAPER fixtures. Screenshots from real dashboard entry point via Chromium: ETH at 390px and 1280px, ORDI at 1280px. Visible separate header, result strip and each level tile; original ALFA outer profit/loss gradients retained. No live ledger, no credentials, no trading or exchange requests. Values are fixed fixture presentation data.\n');
   await page.locator('#ms-rows [data-symbol="NEAR_USDT"]').click();
   await checkLayout(320);
   assert.match(await card.locator('.ms-open-asset').getAttribute('title'),/NEAR Protocol \(NEAR\)/);
@@ -137,5 +159,5 @@ try{
   assert.match(await level(1).innerText(),/поч\. план —/);
   assert.match(await level(2).innerText(),/R:R — \(вал\. 2\.49\)/);
   await checkRemoved();assert.deepEqual(errors,[]);
-  console.log('Browser PASS: ETH/NEAR OPEN compact layout, ORDI moved stop, READY/WAIT original layout, live fixture refresh unknown, no legacy calculator or verbose labels. Screenshots saved.');
+  console.log('Browser PASS: ETH/NEAR separated OPEN tiles, ORDI moved stop, READY/WAIT original layout, live fixture refresh unknown, no legacy calculator or verbose labels. Screenshots saved.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

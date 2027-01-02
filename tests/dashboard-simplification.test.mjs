@@ -41,6 +41,12 @@ test('OPEN card: compact header, shared live status, native three-column levels 
   assert.doesNotMatch(markup,/ПОТОЧНИЙ РЕЗУЛЬТАТ|В УГОДІ ·|НОМІНАЛ PAPER|Контракти:|ms-manual-calc|ms-sizing-bar|ms-lvl ms-rr|BTC на вході:|BTC при постановці:|Позиція попереднього розміру/);
   assert.doesNotMatch(source,/manual-position-calculator\.js|renderManualCalculator/);
   assert.match(css,/#ms-highlight \.ms-open-level \{[\s\S]*display:grid;/);
+  const openCss=css.slice(css.indexOf('/* OPEN position only: MOON-style'));
+  assert.match(openCss,/#ms-highlight \.ms-open-header \{[\s\S]*?border-radius:10px;/);
+  assert.match(openCss,/#ms-highlight \.ms-open-status-row \{[\s\S]*?border-radius:10px;/);
+  assert.match(openCss,/#ms-highlight \.ms-open-levels \{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(openCss,/#ms-highlight \.ms-open-level \{[^}]*border-radius:9px;[^}]*border:1px solid/);
+  assert.doesNotMatch(openCss,/#ms-highlight\s*\{|#ms-highlight\.ms-highlight-(?:profit|loss|open)\s*\{/,'outer surface stays untouched');
   ui.highlight({...item,phase:'PENDING_LIMIT'},data);
   assert.doesNotMatch(ui.card.innerHTML,/ms-open-header|ms-open-levels|BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Позиція попередньої політики/);
   assert.match(ui.card.innerHTML,/class="ms-hl-levels"/);
