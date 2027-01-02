@@ -165,6 +165,9 @@ test('actual UI renders committed fill/placement labels separately, legacy LIMIT
   assert.match(card,/BTC на вході: висхідний · проти BTC/);assert.match(card,/SMT: за напрямком · Лідер: ні/);
   assert.match(card,/BTC при постановці: низхідний · за BTC/);
   assert.match(card,/SMT: немає сигналу/);
+  assert.match(context.badges(d.instruments[0],true),/BTC проти/);
+  assert.doesNotMatch(context.badges(d.instruments[0],true),/BTC на вході:|BTC при постановці:|SMT:|Лідер:/);
+  assert.match(source,/\$\{btcEntryBadges\(r,true\)\}/, 'History uses only the compact BTC marker');
   const legacy={...d.instruments[0],entry_context:undefined,placement_context:undefined,
     btc_at_admission:{relation:'WITH',macro_side:-1,macro_state:'BEARISH',source_kind:'OBSERVED_CYCLE',generation_ts:a.placed_ts,decision_ts:a.placed_ts}};
   assert.equal(context.rel(legacy),'UNKNOWN');

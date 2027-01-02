@@ -1,4 +1,3 @@
-import { manualPlan, captureManualCalculatorFocus, renderManualCalculator } from './manual-position-calculator.js?v=20270102-manual-calc-1';
 import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261230-entry-context-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20270102-capital-adjustment-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-2';
@@ -247,7 +246,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       return {label:pending?'ЛІМІТКА ОЧІКУЄ':'В УГОДІ',cls:pending?'ms-pill-watch':'ms-pill-intrade',
         direction:sideLabel||'—',directionSide:side,actionable:true,showLevels:usableLevels,
         reason:!fresh?(pending?'Заявка в журналі · дані несвіжі':'Позиція в журналі · дані несвіжі'):pending?(twoStep || 'Лімітна заявка ще не виконана'):'Позиція відкрита в PAPER',
-        extra:item.grandfathered_5_7?'Позиція попередньої політики — супровід без збільшення ризику':(pending && twoStep ? 'Один ордер: спершу DISTAL, при відскоку від PROX — одна перестановка' : '')};
+        extra:(pending && twoStep ? 'Один ордер: спершу DISTAL, при відскоку від PROX — одна перестановка' : '')};
     }
     if (!fresh) return {label:'ДАНІ НЕСВІЖІ',cls:'ms-pill-wait',direction:'—',directionSide:0,actionable:false,showLevels:false,reason:'Чекаємо актуальний аналіз',extra:''};
     if (status === 'READY' && usableLevels && sideLabel && item.valid !== false && !item.research_variant && !baselineDecision(item)) {
@@ -1090,14 +1089,12 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   function renderHighlight(item, decision = decisionView(item, isSnapshotStale(latestData))) {
     const card = $('ms-highlight');
     if (!card) return;
-    if(typeof captureManualCalculatorFocus==='function')captureManualCalculatorFocus();
     card.classList?.remove('ms-highlight-open','ms-highlight-long','ms-highlight-short','ms-highlight-profit','ms-highlight-loss','ms-highlight-neutral');
     const openClass=openPositionClass(item);
     const pnl=openClass?positionPnl(item):null;
     if(openClass)card.classList?.add('ms-highlight-open','ms-highlight-'+pnl.tone);
     if (!item) {
       card.innerHTML = '<div class="ms-empty">Очікуємо перший цикл ALFA…</div>';
-      if(typeof renderManualCalculator==='function')renderManualCalculator(null,null);
       return;
     }
     const price = (quoteFresh(livePriceTs[item.symbol]) ? posNum(livePrices[item.symbol]) : null) ?? item.price;
@@ -1128,13 +1125,16 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     const hlBannerHtml = item.status === 'IN_TRADE' || item.funding_regime === 'CROWDED_WITH_US' ? buildActionBannerHtml(item) : '';
     const tp1Txt = item.tp1 && (item.tp1_enabled || item.tp1_hit) ? `TP1 (${Math.round(100*Number(item.partial_pct || .5))}%): ${fmtPrice(item.tp1, item.tick)}` : '';
     const setup = decision.actionable && item.setup_ua ? ` · ${escapeHtml(item.setup_ua)}` : '';
+    const initialStop=posNum(item.initial_stop),currentStop=posNum(item.stop);
+    const stopMoved=Boolean(item.be_armed||item.stale_tightened||Number(item.v168_locked_profit_usd)>0||
+      (initialStop!==null&&currentStop!==null&&initialStop!==currentStop));
+    const stopPlanLabel=stopMoved?'Поч. план. збиток з витратами':'План. збиток з витратами';
     card.innerHTML = `
       ${openClass?'<div class="atlas-position-kicker">Відкрита угода</div>':''}
       <div class="ms-hl-title-row">
         <div>
           <h3 class="ms-hl-sym">${escapeHtml(item.label)} <span class="ms-hl-price" id="ms-hl-live-price">${fmtPrice(price, item.tick)} USDT</span></h3>
           <p class="ms-hl-sub"${openClass && item.setup_ua ? ` title="${escapeHtml(item.setup_ua)}"`:''}>${openClass?'':escapeHtml(item.cluster_ua || '')+' · '}${openClass?positionDirectionBadge(decision.direction,openClass):`<strong class="${decision.actionable?sideCls:'ms-flat'}">${escapeHtml(decision.direction)}</strong>`}${openClass?'':setup}</p>
-          ${item.status==='IN_TRADE'&&['OPEN','PENDING_LIMIT'].includes(item.phase)?btcEntryBadges(item):''}
         </div>
         <div class="ms-hl-actions"><a class="ms-mexc-btn" href="${escapeHtml('https://www.mexc.com/futures/' + encodeURIComponent(item.symbol))}" target="_blank" rel="noopener">MEXC ↗</a></div>
       </div>
@@ -1145,28 +1145,16 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <strong>${escapeHtml(decision.reason)}</strong>
         ${decision.extra?`<small>${escapeHtml(decision.extra)}</small>`:''}
       </div>`}
-      ${openClass && item.grandfathered_5_7 ? '<p class="ms-position-stale">Позиція попереднього розміру. Нові входи обмежені поточною маржею.</p>' : ''}
       ${decision.actionable ? hlBannerHtml : ''}
       ${openClass && item.v171_runner && !item.be_armed && Number(item.profit_lock_trigger_price)>0 ? `<p class="ms-portfolio">Profit Lock: +${Number(item.profit_lock_trigger_r??1.5).toFixed(2)}R при ${fmtPrice(item.profit_lock_trigger_price,item.tick)} · досягнуто ${Number(item.profit_lock_peak_r||0).toFixed(2)}R</p>`:''}
       ${decision.showLevels && !isSnapshotStale(latestData) ? runnerInfo1713(item) : ''}
       ${decision.showLevels ? `
       <div class="ms-hl-levels">
-        <div class="ms-lvl"><small>ВХІД</small><strong>${fmtPrice(item.entry, item.tick)}</strong></div>
-        <div class="ms-lvl"><small>СТОП-ЛОСС${Number(item.v168_locked_profit_usd)>0 ? ' (ПРИБУТОК)' : item.be_armed ? ' (ПЕРЕНЕСЕНО)' : item.stale_tightened ? ' (ТАЙМ-СТОП)' : ''}</small><strong class="${item.be_armed ? 'ms-up' : 'ms-dn'}">${fmtPrice(item.stop, item.tick)}</strong></div>
-        <div class="ms-lvl"><small>${item.v171_runner ? (item.v1713_runner_state?.initial_target_reached ? 'ПЕРШИЙ ОРІЄНТИР ✓' : 'ПЕРШИЙ ОРІЄНТИР') : tp1Txt ? 'TP2 · ' + tp1Txt : 'ТЕЙК-ПРОФІТ'}</small><strong class="ms-up">${fmtPrice(item.tp, item.tick)}</strong></div>
-        <div class="ms-lvl ms-rr"><small>R:R ЧИСТИЙ</small><strong>${sz?.netRR??'—'}</strong><small>Геометричний (до витрат): ${sz?.grossRR??'—'}</small></div>
-      </div><div class="ms-manual-calc-anchor"></div>` : ''}
-      ${sz ? `
-      <div class="ms-sizing-bar">
-        <div><small>НОМІНАЛ PAPER</small><strong>${sz.nominal}</strong><small>Контракти: ${sz.contracts}</small></div>
-        <div><small>КОНТРАКТНЕ ПЛЕЧЕ (PAPER)</small><strong>${sz.leverage}</strong><small>Використано: ${sz.margin}</small></div>
-        <div><small>ПОЧ. ПЛАНОВИЙ ЗБИТОК З ВИТРАТАМИ</small><strong class="ms-dn">${sz.plannedLoss}</strong></div>
-        <div><small>ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP</small><strong class="ms-up">${sz.netTp}</strong></div>
+        <div class="ms-lvl"><div class="ms-level-price"><small>ВХІД</small><strong>${fmtPrice(item.entry, item.tick)}</strong></div><div class="ms-level-details"><small>Плече PAPER <strong>${sz?.leverage??'—'}</strong> · Маржа <strong>${sz?.margin??'—'}</strong></small></div></div>
+        <div class="ms-lvl"><div class="ms-level-price"><small>СТОП-ЛОСС${Number(item.v168_locked_profit_usd)>0 ? ' (ПРИБУТОК)' : item.be_armed ? ' (ПЕРЕНЕСЕНО)' : item.stale_tightened ? ' (ТАЙМ-СТОП)' : ''}</small><strong class="${item.be_armed ? 'ms-up' : 'ms-dn'}">${fmtPrice(item.stop, item.tick)}</strong></div><div class="ms-level-details"><small>${stopPlanLabel}: <strong class="ms-dn">${sz?.plannedLoss??'—'}</strong></small><small>Планові витрати: ${sz?.lossCost??'—'}</small></div></div>
+        <div class="ms-lvl"><div class="ms-level-price"><small>${item.v171_runner ? (item.v1713_runner_state?.initial_target_reached ? 'ПЕРШИЙ ОРІЄНТИР ✓' : 'ПЕРШИЙ ОРІЄНТИР') : tp1Txt ? 'TP2 · ' + tp1Txt : 'ТЕЙК-ПРОФІТ'}</small><strong class="ms-up">${fmtPrice(item.tp, item.tick)}</strong></div><div class="ms-level-details"><small>Поч. план. чистий TP: <strong class="ms-up">${sz?.netTp??'—'}</strong></small><small>R:R чистий <strong>${sz?.netRR??'—'}</strong> · валовий ${sz?.grossRR??'—'}</small></div></div>
       </div>` : ''}
     `;
-    if(typeof renderManualCalculator==='function'){const now=Date.now();
-      renderManualCalculator(card.querySelector('.ms-manual-calc-anchor'),
-        manualPlan(item,latestData,decision,isSnapshotStale(latestData),riskPositionFor(item,latestData,now),now));}
     if(openClass) {const now=Date.now();renderAdvisory(card.querySelector('.p1-panel'),item,latestData.updated_ts,now,false,livePositionRisk(item,latestData,now));}
   }
 
@@ -2227,7 +2215,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       return `
         <tr>
           <td><strong>${r.closed_kyiv || '—'}</strong>${r.opened_kyiv ? `<small>відкр. ${r.opened_kyiv}</small>` : ''}</td>
-          <td><strong>${r.label || r.symbol}</strong> · <span class="${sideCls}">${r.side_ua || (r.side === 1 ? 'LONG ↑' : 'SHORT ↓')}</span><small>${setupTxt}${r.tp1_hit ? ` · ⚡ TP1 ${Math.round(100*Number(r.partial_pct ?? .5))}%` : ''}</small>${btcEntryBadges(r)}</td>
+          <td><strong>${r.label || r.symbol}</strong> · <span class="${sideCls}">${r.side_ua || (r.side === 1 ? 'LONG ↑' : 'SHORT ↓')}</span><small>${setupTxt}${r.tp1_hit ? ` · ⚡ TP1 ${Math.round(100*Number(r.partial_pct ?? .5))}%` : ''}</small>${btcEntryBadges(r,true)}</td>
           <td class="ms-num">${fmtPrice(r.entry, tick)} → ${fmtPrice(r.exit, tick)}</td>
           <td class="ms-num ${resCls}"><strong>${fmtSigned(usd)} USDT</strong><small>${fmtSigned(nr)} R</small></td>
           <td><span class="ms-reason-pill ${pillCls}">${escapeHtml(reasonTxt)}</span><small class="ms-close-origin">${isManualOrigin ? 'Закрито вручну людиною' + (r.manual_actor ? ' (' + escapeHtml(r.manual_actor) + ')' : '') : origin(r)==='BOT'?'Закрито ботом':'Походження невідоме'}</small>${stopAudit}${touchAudit}${processedAudit}</td>

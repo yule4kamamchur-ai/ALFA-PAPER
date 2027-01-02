@@ -24,15 +24,36 @@ function client(){
   return {render:context.render,highlight:context.highlight,research:context.research,rows,card,detail};
 }
 
-test('open-position sizing keeps persisted amounts and removes redundant detail',()=>{
-  const ui=client(),item={symbol:'APT_USDT',label:'APT',short:'APT',side:1,status:'IN_TRADE',phase:'OPEN',price:.346,entry:.3452,stop:.3383,tp:.3598,tick:.0001,rr:2.12,
-    quote_valid:true,sizing:{position_usdt:339.09,contracts:9823,v168_leverage:4,v168_margin_usd:84.77,v168_reserved_margin_usd:85.49,portfolio_reserved_risk_usd:7.5,v168_net_tp_usd:13.6,v168_planned_loss_cost_usd:.5,v168_planned_tp_cost_usd:.7}};
-  ui.highlight(item,{updated_ts:now,health:{status:'OK'},main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1'},portfolio:{risk_usd:15},cm_slot:{active:item}});
-  assert.match(ui.card.innerHTML,/class="p1-panel"/);
-  assert.match(ui.card.innerHTML,/КОНТРАКТНЕ ПЛЕЧЕ \(PAPER\)<\/small><strong>4×<\/strong><small>Використано: 84\.77 USDT<\/small>/);
-  assert.match(ui.card.innerHTML,/ПОЧ\. ПЛАНОВИЙ ЗБИТОК З ВИТРАТАМИ<\/small><strong class="ms-dn">−7\.50 USDT<\/strong><\/div>/);
-  assert.match(ui.card.innerHTML,/ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP<\/small><strong class="ms-up">\+13\.60 USDT<\/strong><\/div>/);
-  assert.doesNotMatch(ui.card.innerHTML,/Поч\. маржа \+ резерв витрат|Вільна маржа до входу|Поточна стеля політики|Валовий SL|Ризик портфеля \(знімок\)|Валовий TP|Поточний мін\. чистий TP|означає: немає підтверджених даних/);
+test('open position: three full-width level rows preserve native PAPER amounts without old squares or calculator',()=>{
+  const ui=client(),item={symbol:'APT_USDT',label:'APT',short:'APT',side:1,status:'IN_TRADE',phase:'OPEN',price:.346,entry:.3452,stop:.3383,initial_stop:.3383,tp:.3598,tick:.0001,rr:2.12,
+    grandfathered_5_7:true,quote_valid:true,order_type:'LIMIT',sizing:{position_usdt:339.09,contracts:9823,v168_leverage:4,v168_margin_usd:84.77,v168_reserved_margin_usd:85.49,portfolio_reserved_risk_usd:7.5,v168_net_tp_usd:13.6,v168_planned_loss_cost_usd:.5,v168_planned_tp_cost_usd:.7,v168_net_rr_usd:1.813333333}};
+  const data={updated_ts:now,health:{status:'OK'},main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1'},portfolio:{risk_usd:15},cm_slot:{active:item}};
+  ui.highlight(item,data);
+  const markup=ui.card.innerHTML;
+  assert.match(markup,/class="p1-panel"/);
+  const lines=markup.match(/<div class="ms-hl-levels">([\s\S]+?)<\/div>\s*$/)?.[1]??markup;
+  assert.equal([...lines.matchAll(/class="ms-lvl"/g)].length,3);
+  assert.match(lines,/ВХІД<\/small><strong>0\.3452<\/strong>.*Плече PAPER <strong>4×<\/strong> · Маржа <strong>84\.77 USDT<\/strong>/);
+  assert.match(lines,/СТОП-ЛОСС<\/small><strong class="ms-dn">0\.3383<\/strong>.*План\. збиток з витратами: <strong class="ms-dn">−7\.50 USDT<\/strong>.*Планові витрати: 0\.50 USDT/);
+  assert.match(lines,/ТЕЙК-ПРОФІТ<\/small><strong class="ms-up">0\.3598<\/strong>.*Поч\. план\. чистий TP: <strong class="ms-up">\+13\.60 USDT<\/strong>.*R:R чистий <strong>1\.81<\/strong> · валовий 2\.12/);
+  assert.doesNotMatch(markup,/НОМІНАЛ PAPER|Контракти:|ms-manual-calc|ms-sizing-bar|ms-lvl ms-rr|BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Поч\. маржа \+ резерв витрат|Вільна маржа до входу/);
+  assert.doesNotMatch(source,/manual-position-calculator\.js|renderManualCalculator/);
+  assert.match(css,/#ms-highlight \.ms-hl-levels \{ display:block;/);
+  ui.highlight({...item,phase:'PENDING_LIMIT'},data);
+  assert.doesNotMatch(ui.card.innerHTML,/BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Позиція попередньої політики/);
+});
+
+test('moved stop labels original risk, not current exit loss; missing persisted plan is unknown',()=>{
+  const ui=client(),base={symbol:'ORDI_USDT',label:'ORDI',side:-1,status:'IN_TRADE',phase:'OPEN',entry:2.03,stop:2.00,initial_stop:2.065,tp:1.943,price:1.97,tick:.001,be_armed:true,quote_valid:true,v171_runner:true,rr:2.49,sizing:{portfolio_reserved_risk_usd:6.00,v168_planned_loss_cost_usd:.50,v168_net_tp_usd:11.50,v168_net_rr_usd:1.916}};
+  const data={updated_ts:now,health:{status:'OK'},cm_slot:{active:base}};
+  ui.highlight(base,data);
+  assert.match(ui.card.innerHTML,/СТОП-ЛОСС \(ПЕРЕНЕСЕНО\).*2(?:\.0+)?<\/strong>.*Поч\. план\. збиток з витратами: <strong class="ms-dn">−6\.00 USDT/);
+  assert.match(ui.card.innerHTML,/ПЕРШИЙ ОРІЄНТИР.*Поч\. план\. чистий TP: <strong class="ms-up">\+11\.50 USDT/);
+  ui.highlight({...base,sizing:{}},data);
+  assert.match(ui.card.innerHTML,/Поч\. план\. збиток з витратами: <strong class="ms-dn">—<\/strong>/);
+  assert.match(ui.card.innerHTML,/Планові витрати: —/);
+  assert.match(ui.card.innerHTML,/Поч\. план\. чистий TP: <strong class="ms-up">—<\/strong>/);
+  assert.match(ui.card.innerHTML,/R:R чистий <strong>—<\/strong> · валовий 2\.49/);
 });
 
 test('four signal cells; neutral and absent strength are empty, real rank and independent labels survive',()=>{
