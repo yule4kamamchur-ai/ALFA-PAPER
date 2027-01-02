@@ -246,7 +246,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       return {label:pending?'ЛІМІТКА ОЧІКУЄ':'В УГОДІ',cls:pending?'ms-pill-watch':'ms-pill-intrade',
         direction:sideLabel||'—',directionSide:side,actionable:true,showLevels:usableLevels,
         reason:!fresh?(pending?'Заявка в журналі · дані несвіжі':'Позиція в журналі · дані несвіжі'):pending?(twoStep || 'Лімітна заявка ще не виконана'):'Позиція відкрита в PAPER',
-        extra:item.grandfathered_5_7?'Позиція попередньої політики — супровід без збільшення ризику':(pending && twoStep ? 'Один ордер: спершу DISTAL, при відскоку від PROX — одна перестановка' : '')};
+        extra:(pending && twoStep ? 'Один ордер: спершу DISTAL, при відскоку від PROX — одна перестановка' : '')};
     }
     if (!fresh) return {label:'ДАНІ НЕСВІЖІ',cls:'ms-pill-wait',direction:'—',directionSide:0,actionable:false,showLevels:false,reason:'Чекаємо актуальний аналіз',extra:''};
     if (status === 'READY' && usableLevels && sideLabel && item.valid !== false && !item.research_variant && !baselineDecision(item)) {

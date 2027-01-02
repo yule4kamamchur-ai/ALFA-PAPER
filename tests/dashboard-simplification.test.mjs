@@ -39,6 +39,8 @@ test('open position: three full-width level rows preserve native PAPER amounts w
   assert.doesNotMatch(markup,/НОМІНАЛ PAPER|Контракти:|ms-manual-calc|ms-sizing-bar|ms-lvl ms-rr|BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Поч\. маржа \+ резерв витрат|Вільна маржа до входу/);
   assert.doesNotMatch(source,/manual-position-calculator\.js|renderManualCalculator/);
   assert.match(css,/#ms-highlight \.ms-hl-levels \{ display:block;/);
+  ui.highlight({...item,phase:'PENDING_LIMIT'},data);
+  assert.doesNotMatch(ui.card.innerHTML,/BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Позиція попередньої політики/);
 });
 
 test('moved stop labels original risk, not current exit loss; missing persisted plan is unknown',()=>{
