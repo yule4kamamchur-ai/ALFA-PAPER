@@ -1,7 +1,7 @@
 import { createBtcAdmissionLedger } from './btc-admission.js?v=20261230-entry-context-1';
 import { projectAdvisories } from './p1-advisory.js?v=20261228-live-risk-2';
-import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js?v=20261230-entry-context-1';
-import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20261230-entry-context-1';
+import { ALFA_PUBLIC_SOURCE, projectPublicRuntime } from './worker/handler.js?v=20270102-capital-adjustment-1';
+import { projectAtlasData, projectAtlasEvents } from './worker/atlas-data.js?v=20270102-capital-adjustment-1';
 
 // These are fixed, public READ paths for the same ALFA runtime branch. The
 // alternate Raw spelling has a different delivery/cache path. The documented

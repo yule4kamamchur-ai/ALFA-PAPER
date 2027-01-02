@@ -1,10 +1,10 @@
 import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261230-entry-context-1';
-import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20261228-rr-floor-1';
+import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20270102-capital-adjustment-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-2';
 import { positionRisk } from './live-position-risk.js?v=20261228-live-risk-2';
 import { paperSizingView } from "./paper-sizing-display.js?v=20261224-policy-1";
-import { readPageData } from "./pages-reader.js?v=20261230-entry-context-1";
-import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20261230-entry-context-1";
+import { readPageData } from "./pages-reader.js?v=20270102-capital-adjustment-1";
+import { MAX_PAIRS, isPaperSymbol } from "./worker/atlas-data.js?v=20270102-capital-adjustment-1";
 import { LIVE_KLINE_INTERVAL_MS, shouldPollLiveKline, liveKlineRetryMs, canApplyRestBar, canApplyWsBar, appliedLiveSource, scannerClosedKlines, chartQuoteFreshness, restFailureKind, wsRetryDelay, wsCloseKind } from "./live-kline-policy.js?v=20261223-transport-1";
 import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } from "./mexc-protobuf.js?v=20261220-6";
 /* ALFA · Live WebSocket MEXC Prices + Entry-Levels Chart */

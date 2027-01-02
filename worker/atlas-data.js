@@ -1,7 +1,7 @@
 import { projectEntryContexts, projectPaperSample, paperOrderType } from '../paper-entry-context.js?v=20261230-entry-context-1';
 import { createBtcAdmissionLedger } from '../btc-admission.js?v=20261230-entry-context-1';
 import { projectCleanProfile } from '../paper-setups.js?v=20261230-entry-context-1';
-import { projectEvaluationEpoch } from '../evaluation-epoch.js?v=20261228-rr-floor-1';
+import { projectEvaluationEpoch } from '../evaluation-epoch.js?v=20270102-capital-adjustment-1';
 import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
 export const MAX_PAIRS = 30;
