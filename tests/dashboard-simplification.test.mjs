@@ -47,6 +47,12 @@ test('OPEN card: compact header, shared live status, native three-column levels 
   assert.match(openCss,/#ms-highlight \.ms-open-levels \{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
   assert.match(openCss,/#ms-highlight \.ms-open-level \{[^}]*border-radius:9px;[^}]*border:1px solid/);
   assert.doesNotMatch(openCss,/#ms-highlight\s*\{|#ms-highlight\.ms-highlight-(?:profit|loss|open)\s*\{/,'outer surface stays untouched');
+  assert.match(openCss,/#ms-highlight \.ms-open-header \.ms-open-asset \{[^}]*font-weight:650; font-size:16px;/);
+  assert.match(openCss,/#ms-highlight \.ms-open-pnl \{[^}]*font-size:16px; font-weight:650;/);
+  assert.match(openCss,/#ms-highlight \.ms-open-level-price \{[^}]*font-size:15px;[^}]*font-variant-numeric:tabular-nums;/);
+  assert.match(openCss,/\.ms-open-level:nth-child\(3\) \.ms-open-level-value > strong:first-child \{flex:0 0 100%;\}/);
+  assert.match(openCss,/\.ms-open-level:nth-child\(3\) \.ms-open-level-value > \.ms-open-rr-gross \{[^}]*white-space:nowrap;flex-shrink:0;/);
+  assert.match(openCss,/\.ms-open-levels \+ \.ms-portfolio \{[^}]*font-size:11px;/);
   ui.highlight({...item,phase:'PENDING_LIMIT'},data);
   assert.doesNotMatch(ui.card.innerHTML,/ms-open-header|ms-open-levels|BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Позиція попередньої політики/);
   assert.match(ui.card.innerHTML,/class="ms-hl-levels"/);

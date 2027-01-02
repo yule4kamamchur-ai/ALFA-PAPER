@@ -74,8 +74,12 @@ try{
     const layout=await card.evaluate(el=>{
       const header=el.querySelector('.ms-open-header'),status=el.querySelector('.ms-open-status-row'),levels=el.querySelector('.ms-open-levels');
       const rect=n=>{const b=n.getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,overflow:n.scrollWidth-n.clientWidth}};
-      const style=n=>{const s=getComputedStyle(n);return {display:s.display,border:s.borderTopStyle,borderWidth:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),backgroundColor:s.backgroundColor,backgroundImage:s.backgroundImage,gap:parseFloat(s.columnGap),columns:s.gridTemplateColumns}};
-      return {outer:style(el),tone:el.classList.contains('ms-highlight-profit')?'profit':el.classList.contains('ms-highlight-loss')?'loss':'neutral',header:{...rect(header),style:style(header)},headerCells:[...header.children].map(rect),status:{...rect(status),style:style(status)},statusCells:[...status.children].map(rect),levelGroup:{...rect(levels),style:style(levels)},tiles:[...levels.children].map(r=>({...rect(r),style:style(r),cells:[...r.children].map(rect)}))};
+      const style=n=>{const s=getComputedStyle(n);return {display:s.display,border:s.borderTopStyle,borderWidth:parseFloat(s.borderTopWidth),radius:parseFloat(s.borderTopLeftRadius),backgroundColor:s.backgroundColor,backgroundImage:s.backgroundImage,gap:parseFloat(s.columnGap),columns:s.gridTemplateColumns,font:parseFloat(s.fontSize),weight:parseFloat(s.fontWeight),numeric:s.fontVariantNumeric,paddingTop:parseFloat(s.paddingTop),whiteSpace:s.whiteSpace}};
+      const tp=levels.lastElementChild.querySelector('.ms-open-level-value'), [net,dot,rr,gross]=tp.children;
+      const range=document.createRange();range.selectNodeContents(gross);
+      const lock=levels.nextElementSibling?.matches('.ms-portfolio')?levels.nextElementSibling:null;
+      const typography={asset:style(header.children[0]),marketPrice:style(header.children[1]),pnl:style(status.children[0]),risk:style(status.querySelector('.p1-title')),levelPrices:[...levels.querySelectorAll('.ms-open-level-price')].map(style),tp:{net:rect(net),rr:rect(rr),rrStyle:style(rr),gross:rect(gross),grossStyle:style(gross),grossLines:range.getClientRects().length,dotDisplay:style(dot).display},lock:lock?style(lock):null};
+      return {typography,outer:style(el),tone:el.classList.contains('ms-highlight-profit')?'profit':el.classList.contains('ms-highlight-loss')?'loss':'neutral',header:{...rect(header),style:style(header)},headerCells:[...header.children].map(rect),status:{...rect(status),style:style(status)},statusCells:[...status.children].map(rect),levelGroup:{...rect(levels),style:style(levels)},tiles:[...levels.children].map(r=>({...rect(r),style:style(r),cells:[...r.children].map(rect)}))};
     });
     assert.ok(layout.header.overflow<=1,'header overflow '+width);
     assert.ok(layout.status.overflow<=1,'result strip overflow '+width);
@@ -88,6 +92,19 @@ try{
       assert.ok(block.style.backgroundColor!=='rgba(0, 0, 0, 0)'||block.style.backgroundImage!=='none','missing separate filled surface');
     }
     assert.equal(layout.tiles.length,3);assert.equal(layout.levelGroup.style.display,'grid');
+    const type=layout.typography;
+    assert.ok(type.asset.font>=15&&type.asset.font<=16&&type.asset.weight>=600&&type.asset.weight<=700,'asset typography');
+    assert.ok(type.marketPrice.font>=14&&type.marketPrice.font<=15&&type.marketPrice.numeric.includes('tabular-nums'),'quote typography');
+    assert.ok(type.pnl.font>=15&&type.pnl.font<=16&&type.pnl.weight>=600&&type.pnl.weight<=700&&type.pnl.numeric.includes('tabular-nums'),'P&L typography');
+    assert.ok(layout.header.style.paddingTop<=6&&layout.status.style.paddingTop<=5,'compact padding');
+    assert.ok(type.risk.font<=11,'compact risk badge');
+    assert.ok(type.levelPrices.every(p=>p.font===15&&p.numeric.includes('tabular-nums')),'level price typography');
+    assert.ok(layout.tiles.every(t=>t.style.paddingTop<=5),'compact tile padding');
+    assert.equal(type.tp.dotDisplay,'none','decorative separator hidden only for TP');
+    assert.ok(type.tp.rr.y>=type.tp.net.y+type.tp.net.h-1,'net TP must be on its own first line');
+    assert.equal(type.tp.grossStyle.whiteSpace,'nowrap');assert.equal(type.tp.grossLines,1,'gross RR must never split');
+    assert.ok(type.tp.rrStyle.weight>=600&&type.tp.rr.overflow<=1&&type.tp.gross.overflow<=1,'RR/Gross ratios remain intact and readable');
+    if(type.lock)assert.ok(type.lock.font>=11&&type.lock.font<=12,'Profit Lock typography');
     assert.equal(layout.levelGroup.style.borderWidth,0,'group should not be a shared outlined card');
     assert.ok(layout.levelGroup.style.gap>=4,'tiles need visible spacing');
     const mid=c=>c.y+c.h/2;
@@ -113,13 +130,13 @@ try{
     // Assert the pre-existing ALFA outer profit/loss backgrounds, not MOON grey.
     if(layout.tone==='profit')assert.equal(layout.outer.backgroundImage,'linear-gradient(145deg, rgb(220, 250, 233), rgb(197, 237, 219) 55%, rgb(239, 252, 244))');
     if(layout.tone==='loss')assert.equal(layout.outer.backgroundImage,'linear-gradient(145deg, rgb(255, 240, 241), rgb(255, 220, 226) 55%, rgb(255, 242, 243))');
-    console.log('OPEN tiled card '+width+'px: framed header/result, 3 separate equal tiles, '+layout.tone+' ALFA outer unchanged, no overflow.');
+    console.log('OPEN tiled card '+width+'px: framed header/result, 3 separate equal tiles, compact type, TP net above intact gross RR, '+layout.tone+' ALFA outer unchanged, no overflow.');
   };
   await page.goto(origin);
   await levels.waitFor({timeout:15000});
   await checkRemoved();
   assert.match(await level(1).innerText(),/поч\. план −6\.67 USDT[\s\S]*витрати 0\.97/);
-  assert.match(await level(2).innerText(),/ТЕЙК-ПРОФІТ[\s\S]*1\.943[\s\S]*\+10\.40 USDT[\s\S]*R:R 1\.56 \(вал\. 2\.49\)/);
+  assert.match(await level(2).innerText(),/ТЕЙК-ПРОФІТ[\s\S]*1\.943[\s\S]*\+10\.40 USDT[\s\S]*R:R 1\.56[\s\S]*\(вал\. 2\.49\)/);
   assert.match(await level(1).locator('.ms-open-level-label').getAttribute('title'),/перенесено/);
   assert.equal(await card.locator('.ms-sizing-bar').count(),0);
   await mkdir(resolve(root,'artifacts'),{recursive:true});
@@ -134,7 +151,7 @@ try{
   assert.doesNotMatch(await card.locator('.ms-open-status-row').innerText(),/ПОТОЧНИЙ РЕЗУЛЬТАТ|В УГОДІ|P&L/);
   assert.match(await level(0).innerText(),/ВХІД[\s\S]*1509\.49[\s\S]*3× · Маржа 120\.76 USDT/);
   assert.match(await level(1).innerText(),/СТОП-ЛОСС[\s\S]*1533\.23[\s\S]*−6\.67 USDT · витрати 0\.97/);
-  assert.match(await level(2).innerText(),/ТЕЙК-ПРОФІТ[\s\S]*1462\.17[\s\S]*\+10\.40 USDT · R:R 1\.56 \(вал\. 1\.99\)/);
+  assert.match(await level(2).innerText(),/ТЕЙК-ПРОФІТ[\s\S]*1462\.17[\s\S]*\+10\.40 USDT[\s\S]*R:R 1\.56[\s\S]*\(вал\. 1\.99\)/);
   assert.match(await level(2).locator('.ms-open-level-label').getAttribute('title'),/Перший орієнтир Runner/);
   assert.match(await card.locator('.ms-open-levels + .ms-portfolio').innerText(),/Profit Lock: \+1\.00R при 1485\.75 · досягнуто 0\.41R/);
   await mkdir(resolve(root,'artifacts'),{recursive:true});
@@ -142,7 +159,7 @@ try{
     await checkLayout(width);
     if([390,1280].includes(width)) await card.screenshot({path:resolve(root,'artifacts',width===390?'open-card-after-mobile.png':'open-card-after-desktop.png'),animations:'disabled'});
   }
-  await writeFile(resolve(root,'artifacts','README.txt'),'Mocked ETH positive and ORDI negative PAPER fixtures. Screenshots from real dashboard entry point via Chromium: ETH at 390px and 1280px, ORDI at 1280px. Visible separate header, result strip and each level tile; original ALFA outer profit/loss gradients retained. No live ledger, no credentials, no trading or exchange requests. Values are fixed fixture presentation data.\n');
+  await writeFile(resolve(root,'artifacts','README.txt'),'Mocked ETH positive and ORDI negative PAPER fixtures. Screenshots from real dashboard entry point via Chromium: ETH at 390px and 1280px, ORDI at 1280px. Compact typography and spacing, net TP above intact RR/gross; visible separate header, result strip and each level tile; original ALFA outer profit/loss gradients retained. No live ledger, no credentials, no trading or exchange requests. Values are fixed fixture presentation data.\n');
   await page.locator('#ms-rows [data-symbol="NEAR_USDT"]').click();
   await checkLayout(320);
   assert.match(await card.locator('.ms-open-asset').getAttribute('title'),/NEAR Protocol \(NEAR\)/);
@@ -158,7 +175,7 @@ try{
   target=1.94;missing=true;clock=Date.now();
   await page.waitForFunction(()=>document.querySelector('#ms-highlight .ms-open-levels .ms-open-level:last-child')?.textContent.includes('1.94')&&document.querySelector('#ms-highlight .ms-open-levels .ms-open-level:last-child')?.textContent.includes('R:R —'),{},{timeout:20000});
   assert.match(await level(1).innerText(),/поч\. план —/);
-  assert.match(await level(2).innerText(),/R:R — \(вал\. 2\.49\)/);
+  assert.match(await level(2).innerText(),/R:R —[\s\S]*\(вал\. 2\.49\)/);
   await checkRemoved();assert.deepEqual(errors,[]);
   console.log('Browser PASS: ETH/NEAR separated OPEN tiles, ORDI moved stop, READY/WAIT original layout, live fixture refresh unknown, no legacy calculator or verbose labels. Screenshots saved.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}
