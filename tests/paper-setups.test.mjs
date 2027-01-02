@@ -331,5 +331,5 @@ test('actual entry advances for UI-only edit and unchanged projector imports ret
     ['../worker/atlas-data.js','../paper-setups.js'],
     ['../app.js','./pages-reader.js']
   ];
-  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v='+(dependency==='./multi_scanner.js'?'20261229-btc-admission-1':'20261229-btc-admission-1')),file+' → '+dependency);
+  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v='+(dependency==='./multi_scanner.js'?'20261230-entry-context-1':'20261230-entry-context-1')),file+' → '+dependency);
 });

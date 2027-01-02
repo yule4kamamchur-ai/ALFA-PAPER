@@ -2622,3 +2622,21 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 .atlas-studio .ms-btc-admission{font-size:11px;line-height:1.3;white-space:normal;overflow-wrap:anywhere;font-weight:600;}
 .atlas-studio .atlas-position-tab .ms-btc-admission{font-size:10px;white-space:nowrap;color:inherit;}
 .atlas-studio #ms-btc-stats{font-size:11px;line-height:1.4;overflow-wrap:anywhere;}
+
+/* Read-only native fill context and current verified HF closure sample. */
+.atlas-studio .ms-entry-context-stack {display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;margin:3px 0;}
+.atlas-studio .ms-entry-context {display:block;max-width:100%;overflow-wrap:anywhere;line-height:1.35;}
+.atlas-studio .atlas-position-tab .ms-entry-context {display:inline;white-space:nowrap;}
+.atlas-studio .ms-paper-sample {padding:12px 14px;border-radius:14px;min-width:0;display:grid;gap:7px;}
+.atlas-studio .ms-sample-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:7px;}
+.atlas-studio .ms-sample-heading h3 {font-size:14px;margin:0;font-weight:600;}
+.atlas-studio .ms-sample-heading strong {font-size:14px;font-variant-numeric:tabular-nums;}
+.atlas-studio .ms-paper-sample progress {width:100%;height:7px;accent-color:#42b5e4;border-radius:10px;overflow:hidden;}
+.atlas-studio .ms-paper-sample progress[hidden] {display:none;}
+.atlas-studio #ms-paper-sample-note {font-size:11px;line-height:1.5;margin:0;overflow-wrap:anywhere;}
+.atlas-studio #ms-paper-sample-groups {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;}
+.atlas-studio .ms-sample-group {display:grid;align-content:start;gap:4px;padding:8px 10px;border-radius:9px;background:#ffffff07;border:1px solid #ffffff12;min-width:0;}
+.atlas-studio .ms-sample-group strong,.atlas-studio .ms-sample-group b {font-weight:600;}
+.atlas-studio .ms-sample-group span {font-size:11px;font-variant-numeric:tabular-nums;line-height:1.45;overflow-wrap:anywhere;}
+.atlas-studio .ms-sample-group em {font-style:normal;font-weight:600;}
+@media(max-width:700px){.atlas-studio #ms-paper-sample-groups {grid-template-columns:minmax(0,1fr);}}

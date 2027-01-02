@@ -1,5 +1,6 @@
-import { createBtcAdmissionLedger } from '../btc-admission.js?v=20261229-btc-admission-1';
-import { projectCleanProfile } from '../paper-setups.js?v=20261229-btc-admission-1';
+import { projectEntryContexts, projectPaperSample, paperOrderType } from '../paper-entry-context.js?v=20261230-entry-context-1';
+import { createBtcAdmissionLedger } from '../btc-admission.js?v=20261230-entry-context-1';
+import { projectCleanProfile } from '../paper-setups.js?v=20261230-entry-context-1';
 import { projectEvaluationEpoch } from '../evaluation-epoch.js?v=20261228-rr-floor-1';
 import { projectStrategyComparison } from '../strategy-comparison.js?v=20261226-comparison-2';
 /* ALFA PAPER → read-only Atlas view. No raw-object forwards, market hooks, or delivery state. */
@@ -80,11 +81,12 @@ function alfaAtlasProjection(snapshot,btcLedger=createBtcAdmissionLedger()) {
     const a={symbol:sym,phase:phase(x.phase),side:x.side,entry:x.entry,
       ...ns(x,"tick stop initial_stop tp be_trigger rr risk pnl_usd pnl_r current_price peak_r v177_reversal_risk v177_distal_entry v177_prox_entry v168_locked_profit_usd profit_lock_trigger_price profit_lock_trigger_r profit_lock_peak_r exit_fee_rate fee_rate exit_slip_rate slippage_rate spread_cost_rate time_stop_countdown_min funding_pct"),
       ...bs(x,"be_armed v171_runner v177_two_step_limit stale_tightened grandfathered_5_7"),
-      ...ks(x,"order_type entry_profile v167_route alpha_profile v171_asset_class v1713_release_status v177_limit_stage"),
+      ...ks(x,"order_type entry_profile v167_route route_name alpha_profile v171_asset_class v1713_release_status v177_limit_stage"),
       ...ss(x,"setup_ua setup label side_ua regime"),...times(x,"opened_ts placed_ts stop_effective_ts v177_reversal_risk_ts quote_ts",asof)};
     if(a.phase==="OPEN"&&!a.opened_ts||a.phase==="PENDING_LIMIT"&&!a.placed_ts)return null;
     if(a.phase==="PENDING_LIMIT"&&ts(x.expires_ts)&&x.expires_ts>a.placed_ts&&x.expires_ts<=a.placed_ts+86_400_000) a.expires_ts=x.expires_ts;
     child(a,"btc_at_admission",btcLedger.lookup(x,financialSession));
+    Object.assign(a,projectEntryContexts(x,asof));
     child(a,"sizing",sized(x.sizing));child(a,"action_alert",alert(x.action_alert,asof));
     child(a,"v1715_decision",decision(x.v1715_decision,asof));child(a,"v1713_runner_state",runner(x.v1713_runner_state,asof));
     const id=tradeKey(a);if(id)a.trade_id=id;
@@ -164,10 +166,12 @@ function alfaAtlasProjection(snapshot,btcLedger=createBtcAdmissionLedger()) {
     const x=obj(input),sym=symbol(x.symbol),opened=ts(x.opened_ts),closed=ts(x.closed_ts);
     if(!sym||!opened||!closed||closed<opened||closed>asof||![-1,1].includes(x.side)||!p(x.entry)||!p(x.exit)||typeof n(x.net_usd)!=="number")return null;
     const out={symbol:sym,side:x.side,entry:x.entry,exit:x.exit,opened_ts:opened,closed_ts:closed,net_usd:x.net_usd,
-      ...ns(x,"net_r final_stop initial_stop tp tick"),...ks(x,"reason close_origin v167_route entry_profile"),...ss(x,"setup setup_ua reason_ua closed_kyiv opened_kyiv"),
+      ...ns(x,"net_r final_stop initial_stop tp tick"),...ks(x,"reason close_origin v167_route route_name entry_profile"),
+      order_type:paperOrderType(x),...ss(x,"setup setup_ua reason_ua closed_kyiv opened_kyiv"),
       ...times(x,"stop_effective_ts placed_ts",asof)};
     out.trade_id=tradeKey(out);
     child(out,'btc_at_admission',btcLedger.lookup(x,financialSession));
+    Object.assign(out,projectEntryContexts(x,asof));
     const audit=x.v1714_exit_evidence;
     child(out,"v1714_exit_evidence",{...ks(audit,"source"),...ns(audit,"low high close quote applied_stop"),...times(audit,"bar_start_ts quote_ts stop_effective_ts processed_at_ts",asof)});
     return out;
@@ -228,12 +232,14 @@ function alfaAtlasProjection(snapshot,btcLedger=createBtcAdmissionLedger()) {
       symbol,status:"STALE",quote_valid:false,analysis_fresh:false,reason_ua:"Немає даних сканера"
     },asof,bySymbol,rawBySymbol,data.scan_started_ts));
     const started=ts(m.started_ts)&&m.started_ts<=asof?m.started_ts:undefined;
-    const closeMap=new Map();
+    const closeMap=new Map(),sampleRows=[];
     for(const x of list(data.closed_history).slice(0,120)){
-      const y=historyRow(x,asof);if(y&&(!started||y.closed_ts>=started))closeMap.set(y.trade_id+":"+y.closed_ts,y);
+      const y=historyRow(x,asof);if(y&&(!started||y.closed_ts>=started)){sampleRows.push(y);closeMap.set(y.trade_id+":"+y.closed_ts,y);}
     }
     const closed=[...closeMap.values()].sort((a,b)=>b.closed_ts-a.closed_ts);
     const epoch=projectEvaluationEpoch(m,asof);
+    const historyComplete=!!started&&count(m.trades)===closed.length&&closed.length===list(data.closed_history).length;
+    const paperSample=projectPaperSample(m,sampleRows,epoch,asof,historyComplete);
     // The four ICT passive families are not entry routes. Presence of their
     // bounded tag records on actual HF admissions is evidence of recorded
     // telemetry, never a proof that all four flags are ON in the latest cycle.
@@ -253,6 +259,7 @@ function alfaAtlasProjection(snapshot,btcLedger=createBtcAdmissionLedger()) {
     const passiveTypes=["SMT","LIQUIDITY_VOID","PROPULSION","TRAPS"].filter(k=>passive.has(k));
     const main_summary={mode:"PAPER_SEPARATE_ACCOUNT",asof_ts:asof,started_ts:started,...ns(m,sumKeys),
       ...(epoch!==undefined?{evaluation_epoch:epoch}:{}),
+      ...(paperSample!==undefined?{paper_sample:paperSample}:{}),
       ...(m.clean_profile!==undefined?{clean_profile:projectCleanProfile(m.clean_profile)}:{}),
       ...(passiveTypes.length?{ict_passive_evidence:passiveTypes}:{}),
       ...(k(m.financial_session?.id)?{financial_session_id:k(m.financial_session.id)}:{}),
@@ -275,7 +282,7 @@ function alfaAtlasProjection(snapshot,btcLedger=createBtcAdmissionLedger()) {
       main_policy:{...ns(data.main_policy,policyKeys),...bs(data.main_policy,"strict_risk"),...ks(data.main_policy,"sizing_policy allocation_mode")},
       main_summary,portfolio:{...ns(data.portfolio,sumKeys+" used_risk_usd risk_usd used_notional_usd notional_usd"),...ks(data.portfolio,"status")},
       btc_macro:btc,top_pick:used.has(data.top_pick?.symbol)?{symbol:data.top_pick.symbol}:null,
-      universe:{active_symbols:activeSymbols},instruments,...slots,closed_history:closed,history_complete:!!started&&count(m.trades)===closed.length&&closed.length===list(data.closed_history).length,
+      universe:{active_symbols:activeSymbols},instruments,...slots,closed_history:closed,history_complete:historyComplete,
       quarantine_monitor:qmon(data.quarantine_monitor,asof),notification_center:notices(data.notification_center,asof,started),
       close_origin_stats:stats,manual_control:{mode:"DISABLED"}};
   }

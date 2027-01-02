@@ -1,0 +1,310 @@
+{
+  "description": "Synthetic fixtures produced by native ALFA observer; no live or private trade data.",
+  "producer_sha256": "405eec63651d44e15dba62e4c0f3395de41c52c76fe1d422b079aa80f3e1407f",
+  "market": {
+    "symbol": "APT_USDT",
+    "side": 1,
+    "order_type": "MARKET",
+    "phase": "OPEN",
+    "opened_ts": 1800000030000,
+    "placed_ts": 1800000030000,
+    "signal_id": "signal-1",
+    "trade_id": "signal-1",
+    "entry": 0.3531,
+    "stop": 0.3459,
+    "tp": 0.3678,
+    "entry_context": {
+      "version": "ALFA_ENTRY_CONTEXT_V1",
+      "event_kind": "FILL",
+      "event_clock": "NATIVE_MARKET_ADMISSION",
+      "symbol": "APT_USDT",
+      "side": 1,
+      "signal_id": "signal-1",
+      "placed_ts": 1800000030000,
+      "opened_ts": 1800000030000,
+      "entry_context_timestamp": 1800000030000,
+      "btc_macro_at_entry": "BEARISH",
+      "btc_alignment_at_entry": "AGAINST",
+      "relative_label": "LEADER",
+      "relative_absolute_label": "NEUTRAL",
+      "relative_cross_rank": 1,
+      "is_leader": true,
+      "directional_strength": true,
+      "smt_status": "NO_SIGNAL",
+      "smt_aligned": false,
+      "status": "OBSERVED",
+      "reason": null,
+      "source": {
+        "btc_macro": {
+          "kind": "MEXC_BTC_MACRO_CLOSED_BARS_TICKER",
+          "known_ms": 1800000027000,
+          "asof_ms": 1800000028000,
+          "age_ms": 3000,
+          "observation_age_ms": 2000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000,
+          "h1_closed_ms": 1800000000000
+        },
+        "relative_alpha": {
+          "kind": "NATIVE_RELATIVE_ALPHA_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000028000,
+          "age_ms": 30000,
+          "observation_age_ms": 2000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        },
+        "smt": {
+          "kind": "NATIVE_ICT_SMT_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000028000,
+          "age_ms": 30000,
+          "observation_age_ms": 2000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        }
+      }
+    }
+  },
+  "limit": {
+    "symbol": "APT_USDT",
+    "side": 1,
+    "order_type": "LIMIT",
+    "phase": "OPEN",
+    "opened_ts": 1800000050000,
+    "placed_ts": 1800000030000,
+    "signal_id": "signal-1",
+    "trade_id": "signal-1",
+    "entry": 0.3531,
+    "stop": 0.3459,
+    "tp": 0.3678,
+    "entry_context": {
+      "version": "ALFA_ENTRY_CONTEXT_V1",
+      "event_kind": "FILL",
+      "event_clock": "NATIVE_LIMIT_BAR_CLOSE",
+      "symbol": "APT_USDT",
+      "side": 1,
+      "signal_id": "signal-1",
+      "placed_ts": 1800000030000,
+      "opened_ts": 1800000050000,
+      "entry_context_timestamp": 1800000050000,
+      "btc_macro_at_entry": "BULLISH",
+      "btc_alignment_at_entry": "WITH",
+      "relative_label": "LAGGARD",
+      "relative_absolute_label": "NEUTRAL",
+      "relative_cross_rank": 1,
+      "is_leader": false,
+      "directional_strength": false,
+      "smt_status": "NO_SIGNAL",
+      "smt_aligned": false,
+      "status": "OBSERVED",
+      "reason": null,
+      "source": {
+        "btc_macro": {
+          "kind": "MEXC_BTC_MACRO_CLOSED_BARS_TICKER",
+          "known_ms": 1800000028000,
+          "asof_ms": 1800000029000,
+          "age_ms": 22000,
+          "observation_age_ms": 21000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000,
+          "h1_closed_ms": 1800000000000
+        },
+        "relative_alpha": {
+          "kind": "NATIVE_RELATIVE_ALPHA_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000029000,
+          "age_ms": 50000,
+          "observation_age_ms": 21000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        },
+        "smt": {
+          "kind": "NATIVE_ICT_SMT_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000029000,
+          "age_ms": 50000,
+          "observation_age_ms": 21000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        }
+      }
+    },
+    "placement_context": {
+      "version": "ALFA_ENTRY_CONTEXT_V1",
+      "event_kind": "PLACEMENT",
+      "event_clock": "NATIVE_LIMIT_PLACEMENT",
+      "symbol": "APT_USDT",
+      "side": 1,
+      "signal_id": "signal-1",
+      "placed_ts": 1800000030000,
+      "opened_ts": null,
+      "entry_context_timestamp": 1800000030000,
+      "btc_macro_at_entry": "BULLISH",
+      "btc_alignment_at_entry": "WITH",
+      "relative_label": "LAGGARD",
+      "relative_absolute_label": "NEUTRAL",
+      "relative_cross_rank": 1,
+      "is_leader": false,
+      "directional_strength": false,
+      "smt_status": "NO_SIGNAL",
+      "smt_aligned": false,
+      "status": "OBSERVED",
+      "reason": null,
+      "source": {
+        "btc_macro": {
+          "kind": "MEXC_BTC_MACRO_CLOSED_BARS_TICKER",
+          "known_ms": 1800000028000,
+          "asof_ms": 1800000029000,
+          "age_ms": 2000,
+          "observation_age_ms": 1000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000,
+          "h1_closed_ms": 1800000000000
+        },
+        "relative_alpha": {
+          "kind": "NATIVE_RELATIVE_ALPHA_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000029000,
+          "age_ms": 30000,
+          "observation_age_ms": 1000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        },
+        "smt": {
+          "kind": "NATIVE_ICT_SMT_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000029000,
+          "age_ms": 30000,
+          "observation_age_ms": 1000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        }
+      }
+    }
+  },
+  "unknown": {
+    "symbol": "APT_USDT",
+    "side": 1,
+    "order_type": "MARKET",
+    "phase": "OPEN",
+    "opened_ts": 1800000030000,
+    "placed_ts": 1800000030000,
+    "signal_id": "signal-1",
+    "trade_id": "signal-1",
+    "entry": 0.3531,
+    "stop": 0.3459,
+    "tp": 0.3678,
+    "entry_context": {
+      "version": "ALFA_ENTRY_CONTEXT_V1",
+      "event_kind": "FILL",
+      "event_clock": "NATIVE_MARKET_ADMISSION",
+      "symbol": "APT_USDT",
+      "side": 1,
+      "signal_id": "signal-1",
+      "placed_ts": 1800000030000,
+      "opened_ts": 1800000030000,
+      "entry_context_timestamp": 1800000030000,
+      "btc_macro_at_entry": "UNKNOWN",
+      "btc_alignment_at_entry": "UNKNOWN",
+      "relative_label": "UNKNOWN",
+      "relative_absolute_label": "UNKNOWN",
+      "relative_cross_rank": null,
+      "is_leader": null,
+      "directional_strength": null,
+      "smt_status": "UNKNOWN",
+      "smt_aligned": null,
+      "status": "UNKNOWN",
+      "reason": "NO_CAUSAL_SNAPSHOT",
+      "source": {
+        "btc_macro": {
+          "kind": "MEXC_BTC_MACRO_CLOSED_BARS_TICKER",
+          "known_ms": null,
+          "asof_ms": null,
+          "age_ms": null,
+          "observation_age_ms": null,
+          "reason": "NO_CAUSAL_SNAPSHOT"
+        },
+        "relative_alpha": {
+          "kind": "NATIVE_RELATIVE_ALPHA_M15",
+          "known_ms": null,
+          "asof_ms": null,
+          "age_ms": null,
+          "observation_age_ms": null,
+          "reason": "NO_CAUSAL_SNAPSHOT"
+        },
+        "smt": {
+          "kind": "NATIVE_ICT_SMT_M15",
+          "known_ms": null,
+          "asof_ms": null,
+          "age_ms": null,
+          "observation_age_ms": null,
+          "reason": "NO_CAUSAL_SNAPSHOT"
+        }
+      }
+    }
+  },
+  "partial": {
+    "symbol": "APT_USDT",
+    "side": 1,
+    "order_type": "MARKET",
+    "phase": "OPEN",
+    "opened_ts": 1800000030000,
+    "placed_ts": 1800000030000,
+    "signal_id": "signal-1",
+    "trade_id": "signal-1",
+    "entry": 0.3531,
+    "stop": 0.3459,
+    "tp": 0.3678,
+    "entry_context": {
+      "version": "ALFA_ENTRY_CONTEXT_V1",
+      "event_kind": "FILL",
+      "event_clock": "NATIVE_MARKET_ADMISSION",
+      "symbol": "APT_USDT",
+      "side": 1,
+      "signal_id": "signal-1",
+      "placed_ts": 1800000030000,
+      "opened_ts": 1800000030000,
+      "entry_context_timestamp": 1800000030000,
+      "btc_macro_at_entry": "UNKNOWN",
+      "btc_alignment_at_entry": "UNKNOWN",
+      "relative_label": "LEADER",
+      "relative_absolute_label": "NEUTRAL",
+      "relative_cross_rank": 1,
+      "is_leader": true,
+      "directional_strength": true,
+      "smt_status": "NO_SIGNAL",
+      "smt_aligned": false,
+      "status": "PARTIAL",
+      "reason": "PARTIAL_CONTEXT",
+      "source": {
+        "btc_macro": {
+          "kind": "MEXC_BTC_MACRO_CLOSED_BARS_TICKER",
+          "known_ms": null,
+          "asof_ms": null,
+          "age_ms": null,
+          "observation_age_ms": null,
+          "reason": "MISSING_BTC_TICKER_TIMESTAMP"
+        },
+        "relative_alpha": {
+          "kind": "NATIVE_RELATIVE_ALPHA_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000029000,
+          "age_ms": 30000,
+          "observation_age_ms": 1000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        },
+        "smt": {
+          "kind": "NATIVE_ICT_SMT_M15",
+          "known_ms": 1800000000000,
+          "asof_ms": 1800000029000,
+          "age_ms": 30000,
+          "observation_age_ms": 1000,
+          "reason": null,
+          "m15_closed_ms": 1800000000000
+        }
+      }
+    }
+  }
+}

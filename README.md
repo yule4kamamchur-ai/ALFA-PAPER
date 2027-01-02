@@ -28,3 +28,34 @@ positions pointing against the ranking. This is information, not an order.
 
 ### BTC Macro at PAPER admission (display only)
 The history modal and active-position card classify **at admission** (LIMIT placement, not execution-time or today's BTC). The reader accepts only an exact native HF position in its verified admission generation (matching symbol, side, order type, entry, route, financial session, placement time and native HF decision/sizing witness). The tiny initial receipt table in `btc-admission.js` contains three derived observations from exact immutable public commit SHAs, not raw runtime data. When the dashboard reads new verified admissions it captures their minimal observations in a bounded browser-local cache (256 records) for later history/reload, with no extra network calls. Invalid/conflicting/missing evidence is UNKNOWN; a browser that missed a placement cannot infer it from a later macro. Browser-local observations are display evidence, not native financial/account records. The four passive ICT tag channels are displayed separately from the nine authorized entry routes; evidence of tags on admitted orders does not establish current flag status. No ALFA state, rules, order, or account changes.
+
+### Native fill-time entry context and HF sample (draft UI)
+The optional native backend contract is `ALFA_ENTRY_CONTEXT_V1`: actual
+`entry_context` (FILL at the native ledger `opened_ts`), plus a separate
+`placement_context` for LIMIT. BTC Macro, alignment, literal cross-sectional
+leader and directional strength, SMT and reason/provenance are validated
+against identity, event time and causal source clocks before projecting the
+public fields. A modeled LIMIT bar-close fill is labeled as such; there is no
+claim of an observed intraminute execution. Legacy admission observations
+remain separately labeled **at admission/placement**, never used to infer
+fill-time BTC. The current scanner macro, pressure side, browser cache and
+later snapshots cannot substitute for a missing native fill receipt.
+
+The compact sample is computed from the already-loaded native closed ledger,
+within the verified V3 financial/evaluation scope, **only** actual HF
+`HIGH_FREQ_PAPER_V1` trades closed by the bot. Manual/other-profile/out-of-scope
+rows, unfilled LIMITs and open positions are excluded. Conflicting identities
+are omitted, incomplete history is a lower bound, and absent/unverified history
+never becomes a zero. The 20/30 milestones are display targets, not signals.
+MARKET/LIMIT, BTC at FILL (including UNKNOWN), and five-base/four-ICT breakdowns
+reconcile to the same closure sample. A stale API retains the last verified
+sample and its own timestamp. No new network, exchange/data fetch or account
+writes were added.
+
+`tests/fixtures/native-entry-context-v1.json` contains **synthetic** native
+producer outputs generated from the separate ALFA observer's documented test
+helpers; the producing module's byte SHA-256 is recorded in the fixture.
+The tests verify compatibility, fail-closed identity/freshness, independent
+fill versus placement labels, exact sample grouping, and read-only failure/reload
+behavior. Deploy only following backend contract approval and independent review;
+the UI is backward-compatible with missing optional native receipts.
