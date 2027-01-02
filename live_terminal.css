@@ -2726,3 +2726,11 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 .atlas-studio #ms-highlight .ms-open-pnl {background:none;color:#40556c;}
 .atlas-studio #ms-highlight .ms-open-pnl.ms-pnl-profit {color:#097647;}
 .atlas-studio #ms-highlight .ms-open-pnl.ms-pnl-loss {color:#a52b40;}
+
+#ms-highlight .ms-open-asset-ticker {display:none;}
+#ms-highlight .ms-open-rr-gross {color:#aabbd1;}
+.atlas-studio #ms-highlight .ms-open-rr-gross {color:#52677d;}
+@media(max-width:360px){
+  #ms-highlight .ms-open-asset-name {display:none;}
+  #ms-highlight .ms-open-asset-ticker {display:inline;}
+}

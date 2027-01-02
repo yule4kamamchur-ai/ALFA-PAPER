@@ -28,12 +28,12 @@ try{
       stop_effective_ts:openAt+1000,tick:.001,pnl_usd:0,status:'IN_TRADE',order_type:'MARKET',be_armed:true,trade_id:'test-open',rr:2.49,grandfathered_5_7:true,
       sizing:missing?{}:{position_usdt:330,contracts:90,v168_leverage:5,v168_margin_usd:66,portfolio_reserved_risk_usd:6.67,v168_planned_loss_cost_usd:.97,v168_net_tp_usd:10.40,v168_net_rr_usd:1.56}};
     const eth={symbol:'ETH_USDT',label:'Ethereum (ETH)',short:'ETH',side:-1,phase:'OPEN',opened_ts:openAt,initial_stop:1533.23,entry:1509.49,stop:1533.23,tp:1462.17,tick:.01,
-      current_price:1499.83,price:1499.83,pnl_usd:1.35,status:'IN_TRADE',order_type:'MARKET',trade_id:'fixture-eth',rr:1.99,v171_runner:true,
+      current_price:1499.83,price:1499.83,bid:1499.82,ask:1499.83,v168_checked_quote_ts:clock-1000,pnl_usd:1.35,status:'IN_TRADE',order_type:'MARKET',trade_id:'fixture-eth',rr:1.99,v171_runner:true,
       profit_lock_trigger_price:1485.75,profit_lock_trigger_r:1.0,profit_lock_peak_r:.41,
       sizing:{position_usdt:362.2776,contracts:24,v168_leverage:3,v168_margin_usd:120.7592,portfolio_reserved_risk_usd:6.6687446,v168_planned_loss_cost_usd:.971144,v168_net_tp_usd:10.399929,v168_net_rr_usd:1.5595}};
-    const near={...eth,symbol:'NEAR_USDT',label:'NEAR Protocol (NEAR)',short:'NEAR',side:1,entry:2.546,stop:2.48,initial_stop:2.48,tp:2.67,tick:.001,price:2.555,current_price:2.555,trade_id:'fixture-near',pnl_usd:.58,profit_lock_trigger_price:2.612};
+    const near={...eth,symbol:'NEAR_USDT',label:'NEAR Protocol (NEAR)',short:'NEAR',side:1,entry:2.546,stop:2.48,initial_stop:2.48,tp:2.67,tick:.001,price:2.555,current_price:2.555,bid:2.555,ask:2.556,trade_id:'fixture-near',pnl_usd:.58,profit_lock_trigger_price:2.612};
     const common={quote_valid:true,analysis_fresh:true,valid:true,quote_ts:clock-1000,tick:.001};
-    return {alfa_runtime:{project:'ALFA',mode:'PAPER',schema:1},updated_ts:clock,last_attempt_ts:clock,
+    return {alfa_runtime:{project:'ALFA',mode:'PAPER',schema:1},updated_ts:clock,last_attempt_ts:clock,scan_started_ts:clock-1200,
       main_profile:'V168_PROFIT_5_7',main_status:'OK',exchange:'MEXC',
       health:{status:'OK',fresh_analysis_count:5,fresh_quotes:5,expected_interval_sec:120},
       main_summary:{mode:'PAPER_SEPARATE_ACCOUNT',asof_ts:clock,started_ts:openAt-86400000,initial_deposit:100,balance_usdt:100,equity_usdt:100,trades:0,wins:0,realised_usdt:0},
@@ -79,7 +79,7 @@ try{
     assert.ok(layout.header.overflow<=1,'header overflow '+width);
     assert.ok(layout.status.overflow<=1,'status overflow '+width);
     assert.ok(layout.levelGroup.overflow<=1,'level outline overflow '+width);
-    assert.equal(layout.headerCells.length,4);assert.equal(layout.statusCells.length,2);
+    assert.equal(layout.headerCells.length,4);assert.ok(layout.headerCells[0].overflow<=1,'asset truncated at '+width);assert.equal(layout.statusCells.length,2);
     assert.equal(layout.rows.length,3);
     for(const cells of [layout.headerCells,layout.statusCells]){
       const mid=c=>c.y+c.h/2;
@@ -104,9 +104,11 @@ try{
   assert.equal(await card.locator('.ms-sizing-bar').count(),0);
   await page.locator('#ms-rows [data-symbol="ETH_USDT"]').click();
   assert.match(await card.locator('.ms-open-header').innerText(),/Ethereum[\s\S]*1499\.83 USDT[\s\S]*↘ SHORT[\s\S]*MEXC/);
-  assert.match(await card.locator('.ms-open-status-row').innerText(),/P&L \+1\.35 USDT/);
+  assert.match(await card.locator('.ms-open-status-row').innerText(),/\+1\.35 USDT/);
   assert.match(await card.locator('.ms-open-pnl').getAttribute('title'),/Модельний чистий P&L/);
-  assert.doesNotMatch(await card.locator('.ms-open-status-row').innerText(),/ПОТОЧНИЙ РЕЗУЛЬТАТ|В УГОДІ/);
+  assert.equal(await card.locator('.p1-panel').getAttribute('data-p1'),'NORMAL');
+  assert.match(await card.locator('.p1-title').innerText(),/Звичайний відкат/);
+  assert.doesNotMatch(await card.locator('.ms-open-status-row').innerText(),/ПОТОЧНИЙ РЕЗУЛЬТАТ|В УГОДІ|P&L/);
   assert.match(await level(0).innerText(),/ВХІД[\s\S]*1509\.49[\s\S]*3× · Маржа 120\.76 USDT/);
   assert.match(await level(1).innerText(),/СТОП-ЛОСС[\s\S]*1533\.23[\s\S]*−6\.67 USDT · витрати 0\.97/);
   assert.match(await level(2).innerText(),/ТЕЙК-ПРОФІТ[\s\S]*1462\.17[\s\S]*\+10\.40 USDT · R:R 1\.56 \(вал\. 1\.99\)/);

@@ -31,12 +31,12 @@ test('OPEN card: compact header, shared live status, native three-column levels 
   ui.highlight(item,data);
   const markup=ui.card.innerHTML;
   assert.match(markup,/class="ms-open-header">[\s\S]*Ethereum<\/h3>[\s\S]*1499\.83 USDT[\s\S]*↘ SHORT[\s\S]*MEXC ↗/);
-  assert.match(markup,/class="ms-open-status-row">[\s\S]*data-pnl-view="open-card"[\s\S]*P&amp;L \+1\.35 USDT[\s\S]*class="p1-panel"/);
+  assert.match(markup,/class="ms-open-status-row">[\s\S]*data-pnl-view="open-card"[\s\S]*\+1\.35 USDT[\s\S]*class="p1-panel"/);
   assert.equal([...markup.matchAll(/class="ms-open-level"/g)].length,3);
   assert.match(markup,/ВХІД<\/small><strong class="ms-open-level-price">1509\.49<\/strong>.*<strong>3×<\/strong> <span>· Маржа 120\.76 USDT/);
   assert.match(markup,/СТОП-ЛОСС<\/small><strong class="ms-open-level-price ms-dn">1533\.23<\/strong>.*<strong class="ms-dn">−6\.67 USDT<\/strong> <span>· витрати 0\.97/);
   assert.match(markup,/Перший орієнтир Runner, не обов’язково фіксований вихід/);
-  assert.match(markup,/ТЕЙК-ПРОФІТ<\/small><strong class="ms-open-level-price ms-up">1462\.17<\/strong>.*<strong class="ms-up">\+10\.40 USDT<\/strong> <span>· R:R 1\.56 \(вал\. 1\.99\)/);
+  assert.match(markup,/ТЕЙК-ПРОФІТ<\/small><strong class="ms-open-level-price ms-up">1462\.17<\/strong>.*<strong class="ms-up">\+10\.40 USDT<\/strong> <span>· <\/span><strong>R:R 1\.56<\/strong> <span class="ms-open-rr-gross">\(вал\. 1\.99\)/);
   assert.ok(markup.indexOf('Profit Lock:')>markup.indexOf('ms-open-levels'));
   assert.doesNotMatch(markup,/ПОТОЧНИЙ РЕЗУЛЬТАТ|В УГОДІ ·|НОМІНАЛ PAPER|Контракти:|ms-manual-calc|ms-sizing-bar|ms-lvl ms-rr|BTC на вході:|BTC при постановці:|Позиція попереднього розміру/);
   assert.doesNotMatch(source,/manual-position-calculator\.js|renderManualCalculator/);
@@ -59,7 +59,7 @@ test('OPEN moved stop labels initial plan, missing native values remain unknown'
   ui.highlight({...base,sizing:{}},data);
   assert.match(ui.card.innerHTML,/поч\. план <\/span><strong class="ms-dn">—<\/strong>/);
   assert.match(ui.card.innerHTML,/витрати —/);
-  assert.match(ui.card.innerHTML,/<strong class="ms-up">—<\/strong> <span>· R:R — \(вал\. 2\.49\)/);
+  assert.match(ui.card.innerHTML,/<strong class="ms-up">—<\/strong> <span>· <\/span><strong>R:R —<\/strong> <span class="ms-open-rr-gross">\(вал\. 2\.49\)/);
 });
 
 test('live P&L patch keeps compact OPEN text while original signal row and tab stay distinct',()=>{
@@ -72,9 +72,9 @@ test('live P&L patch keeps compact OPEN text while original signal row and tab s
     `globalThis.patch=(item,data)=>{latestData=data;livePrices[item.symbol]=1499;livePriceTs[item.symbol]=Date.now();patchPositionPnl(item)};})();`,ctx);
   const live={...item,pnl_usd:.50,current_price:1499.83,sizing:{position_usdt:362.2776}};
   ctx.patch(item,{updated_ts:now,health:{status:'OK'},cm_slot:{active:live}});
-  assert.match(compact.textContent,/^P&L \+/);
-  assert.doesNotMatch(compact.textContent,/В УГОДІ|≈/);
-  assert.match(compact['aria-label'],/модельна оцінка за WS/);
+  assert.match(compact.textContent,/^\+/);
+  assert.doesNotMatch(compact.textContent,/В УГОДІ|≈|P&L/);
+  assert.match(compact['aria-label'],/модельна оцінка за WS.*P&L \+/);
   assert.match(signal.textContent,/^В УГОДІ · ≈ /);
   assert.match(tab.textContent,/^≈ /);
 });

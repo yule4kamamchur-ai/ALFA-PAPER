@@ -911,8 +911,8 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   function pnlTitle(pnl) {return pnl.source==='live'?'Поточна модельна оцінка за WS, з витратами останнього скану':pnl.source==='stale'?'Останній доступний P&L; аналіз застарів':pnl.source==='snapshot'?'Модельний чистий P&L за останнім сканом':'Немає підтвердженої оцінки P&L';}
   function pnlBadge(item,pnl) {return `<span class="ms-pill ms-trade-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(item.symbol)}" title="${escapeHtml(pnlTitle(pnl))}">${escapeHtml(pnlLabel(pnl))}</span>`;}
   // Presentation only: the same source, amount and live tick updater as the signal row.
-  function compactPnlLabel(pnl) {return 'P&L '+(pnl.usd===null?'—':fmtSigned(pnl.usd)+' USDT');}
-  function compactPnlBadge(item,pnl) {const title=escapeHtml(pnlTitle(pnl));return `<span class="ms-open-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(item.symbol)}" data-pnl-view="open-card" title="${title}" aria-label="${title}: ${escapeHtml(compactPnlLabel(pnl))}">${escapeHtml(compactPnlLabel(pnl))}</span>`;}
+  function compactPnlLabel(pnl) {return pnl.usd===null?'—':fmtSigned(pnl.usd)+' USDT';}
+  function compactPnlBadge(item,pnl) {const title=escapeHtml(pnlTitle(pnl));return `<span class="ms-open-pnl ms-pnl-${pnl.tone}" data-position-pnl="${escapeHtml(item.symbol)}" data-pnl-view="open-card" title="${title}" aria-label="${title}: P&amp;L ${escapeHtml(compactPnlLabel(pnl))}">${escapeHtml(compactPnlLabel(pnl))}</span>`;}
 
   function patchPositionPnl(item) {
     if (!openPositionClass(item)) return;
@@ -929,7 +929,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       const text=tab?tabPnlLabel(pnl):compact?compactPnlLabel(pnl):pnlLabel(pnl);
       if(el.textContent!==text)el.textContent=text;
       const title=pnlTitle(pnl);if(el.title!==title)el.title=title;
-      if(compact)el.setAttribute('aria-label',title+': '+text);
+      if(compact)el.setAttribute('aria-label',title+': P&L '+text);
     });
   }
   // Hide duplicated stop-update notifications, never unrelated risk warnings.
@@ -1147,7 +1147,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
     card.innerHTML = `
       ${compactOpen ? `
       <div class="ms-open-header">
-        <h3 class="ms-open-asset" title="${escapeHtml(fullLabel)}${item.setup_ua?' · '+escapeHtml(item.setup_ua):''}" aria-label="${escapeHtml(fullLabel)}">${escapeHtml(compactAsset)}</h3>
+        <h3 class="ms-open-asset" title="${escapeHtml(fullLabel)}${item.setup_ua?' · '+escapeHtml(item.setup_ua):''}" aria-label="${escapeHtml(fullLabel)}">${compactAsset.length>11?`<span class="ms-open-asset-name">${escapeHtml(compactAsset)}</span><span class="ms-open-asset-ticker">${escapeHtml(assetTicker)}</span>`:escapeHtml(compactAsset)}</h3>
         <span class="ms-open-price" id="ms-hl-live-price">${fmtPrice(price,item.tick)} USDT</span>
         ${positionDirectionBadge(decision.direction,openClass)}
         <a class="ms-mexc-btn" href="${mexcUrl}" target="_blank" rel="noopener">MEXC ↗</a>
@@ -1176,7 +1176,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
       <div class="ms-open-levels" aria-label="Рівні та початкові планові суми PAPER">
         <div class="ms-open-level"><small class="ms-open-level-label">ВХІД</small><strong class="ms-open-level-price">${fmtPrice(item.entry,item.tick)}</strong><div class="ms-open-level-value"><strong>${sz?.leverage??'—'}</strong> <span>· Маржа ${sz?.margin??'—'}</span></div></div>
         <div class="ms-open-level"><small class="ms-open-level-label" title="Поточний стоп${escapeHtml(stopState)}">СТОП-ЛОСС</small><strong class="ms-open-level-price ${item.be_armed?'ms-up':'ms-dn'}">${fmtPrice(item.stop,item.tick)}</strong><div class="ms-open-level-value" title="${escapeHtml(stopPlanLabel)}">${stopMoved?'<span class="ms-open-initial">поч. план </span>':''}<strong class="ms-dn">${sz?.plannedLoss??'—'}</strong> <span>· витрати ${(sz?.lossCost??'—').replace(/ USDT$/,'')}</span></div></div>
-        <div class="ms-open-level"><small class="ms-open-level-label" title="${escapeHtml(tpTitle)}" aria-label="ТЕЙК-ПРОФІТ · ${escapeHtml(tpTitle)}">ТЕЙК-ПРОФІТ${item.v171_runner&&item.v1713_runner_state?.initial_target_reached?' ✓':''}</small><strong class="ms-open-level-price ms-up">${fmtPrice(item.tp,item.tick)}</strong><div class="ms-open-level-value" title="Початковий чистий план TP; R:R чистий, у дужках валовий"><strong class="ms-up">${sz?.netTp??'—'}</strong> <span>· R:R ${sz?.netRR??'—'} (вал. ${sz?.grossRR??'—'})</span></div></div>
+        <div class="ms-open-level"><small class="ms-open-level-label" title="${escapeHtml(tpTitle)}" aria-label="ТЕЙК-ПРОФІТ · ${escapeHtml(tpTitle)}">ТЕЙК-ПРОФІТ${item.v171_runner&&item.v1713_runner_state?.initial_target_reached?' ✓':''}</small><strong class="ms-open-level-price ms-up">${fmtPrice(item.tp,item.tick)}</strong><div class="ms-open-level-value" title="Початковий чистий план TP; R:R чистий, у дужках валовий"><strong class="ms-up">${sz?.netTp??'—'}</strong> <span>· </span><strong>R:R ${sz?.netRR??'—'}</strong> <span class="ms-open-rr-gross">(вал. ${sz?.grossRR??'—'})</span></div></div>
       </div>` : ''}
       ${decision.showLevels && !compactOpen ? `
       <div class="ms-hl-levels">
