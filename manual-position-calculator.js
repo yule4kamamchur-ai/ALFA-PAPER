@@ -2,6 +2,9 @@
 const DEFAULTS=Object.freeze({balance:'20.94',risk:'1.00',leverage:'10'});
 const STORAGE_KEY='alfa.manual-position-calculator.v1';
 const number=v=>typeof v==='number'&&Number.isFinite(v)&&v>0;
+// Display-only numeric bound: amounts beyond one billion USDT are deliberately
+// unavailable rather than losing cent precision (not an exchange or PAPER rule).
+const safeMoney=v=>number(v)&&v<=1_000_000_000;
 const decimal=v=>{
   if(typeof v!=='string'||!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(v.trim()))return null;
   const n=Number(v.trim().replace(',','.'));return number(n)?n:null;
@@ -19,7 +22,8 @@ export function calculateManualPosition(plan,settings){
   const slPct=Math.abs(plan.entry-plan.stop)/plan.entry,tpPct=Math.abs(plan.tp-plan.entry)/plan.entry;
   const marginCap=balance/2,cap=marginCap*leverage,wanted=risk/slPct;
   const nominal=Math.min(wanted,cap),margin=nominal/leverage,sl=nominal*slPct,tp=nominal*tpPct,rr=tpPct/slPct;
-  if(![slPct,tpPct,marginCap,cap,wanted,nominal,margin,sl,tp,rr].every(number))return null;
+  if(![slPct,tpPct,marginCap,cap,wanted,nominal,margin,sl,tp,rr].every(number)||
+    ![balance,risk,nominal,margin,sl,tp].every(safeMoney))return null;
   return {side,slPct,tpPct,marginCap,nominal,margin,sl,tp,rr,capped:wanted>cap};
 }
 
@@ -27,7 +31,7 @@ export function calculateManualPosition(plan,settings){
 // protective stop. For an OPEN record the caller has verified position identity
 // using riskPositionFor; recheck economics and opening timestamp here.
 export function manualPlan(item,data,decision,stale,active,now){
-  if(!item||stale||data?.main_status!=='OK'||!['OK','DEGRADED'].includes(data.health?.status)||
+  if(!item||item.phase==='PENDING_LIMIT'||stale||data?.main_status!=='OK'||!['OK','DEGRADED'].includes(data.health?.status)||
     !Number.isSafeInteger(data.updated_ts)||data.updated_ts<=0||data.updated_ts>now||
     !data.instruments?.includes(item)||!decision?.actionable||!decision.showLevels||
     item.analysis_fresh!==true||item.quote_valid!==true||item.research_variant)return null;
@@ -47,13 +51,14 @@ export function manualPlan(item,data,decision,stale,active,now){
 
 const money=v=>v<.005&&v>0?'<0.01':v.toFixed(2);
 export function formatManualNotional(v){
-  if(v>0&&v<.01)return '<0.01';
+  if(!safeMoney(v))return '—';
+  if(v<.01)return '<0.01';
   // Floors rather than rounds a displayed suggested size above the exact cap.
   // The unrounded value is retained for all arithmetic.
   const scaled=v*100, nearest=Math.round(scaled);
   // Ignore only binary floating-point noise at an exact cent.
   const cents=Math.abs(scaled-nearest)<=Math.min(1e-7,64*Number.EPSILON*Math.abs(scaled))?nearest:Math.floor(scaled);
-  return Number.isSafeInteger(cents)?(cents/100).toFixed(2):v.toExponential(5);
+  return Number.isSafeInteger(cents)?(cents/100).toFixed(2):'—';
 }
 
 let panel,source=null,values,focusBefore=null;

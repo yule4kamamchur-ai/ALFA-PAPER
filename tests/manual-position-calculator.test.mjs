@@ -48,3 +48,14 @@ test('protected active trade uses matching canonical initial stop, never the rev
  assert.equal(manualPlan(item,data,ready,true,act,now),null);
  assert.equal(manualPlan(item,data,ready,false,null,now),null);
 });
+
+test('audit: no unsafe cent-format fallback that rounds a nominal up',()=>{
+  assert.equal(formatManualNotional(104749999999999.5),'—');
+  assert.equal(calculateManualPosition({entry:100,stop:99.5,tp:102,side:1},
+      {balance:'20949999999999.9',risk:'999999999999',leverage:'10'}),null);
+});
+test('audit: contradictory pending READY is not a confirmed signal or fill',()=>{
+  const item={...plan,symbol:'ORDI_USDT',status:'READY',phase:'PENDING_LIMIT',analysis_fresh:true,quote_valid:true,valid:true};
+  const data={updated_ts:now,main_status:'OK',health:{status:'OK'},instruments:[item]};
+  assert.equal(manualPlan(item,data,{actionable:true,showLevels:true},false,null,now),null);
+});
