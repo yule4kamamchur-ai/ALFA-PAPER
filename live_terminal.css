@@ -2666,7 +2666,7 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
    outer position surface and profit/loss colors. No other card selectors. */
 #ms-highlight .ms-open-header {
   display:grid; grid-template-columns:minmax(0,1fr) max-content max-content max-content;
-  align-items:center; gap:4px 9px; margin:0 0 7px; padding:9px 10px; min-width:0;
+  align-items:center; gap:3px 8px; margin:0 0 6px; padding:6px 8px; min-width:0;
   box-sizing:border-box; border-radius:10px;
   background:rgba(245,250,255,.07); border:1px solid color-mix(in srgb,var(--trade-accent) 58%,transparent);
 }
@@ -2675,22 +2675,22 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 }
 #ms-highlight .ms-open-header .ms-open-asset {
   margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  font-weight:700; font-size:clamp(12px,2.4vw,17px); line-height:1.2; color:inherit;
+  font-weight:650; font-size:16px; line-height:1.2; color:inherit;
 }
 #ms-highlight .ms-open-header .ms-open-price {
-  white-space:nowrap; font-weight:700; font-size:clamp(11px,2vw,15px);
+  white-space:nowrap; font-weight:650; font-size:15px;
   font-variant-numeric:tabular-nums; color:#ffad43;
 }
 .atlas-studio #ms-highlight .ms-open-header .ms-open-price {color:#a65313;}
-#ms-highlight .ms-open-header .atlas-direction-badge {padding:4px 7px;font-size:11px;white-space:nowrap;}
+#ms-highlight .ms-open-header .atlas-direction-badge {padding:3px 6px;font-size:10.5px;white-space:nowrap;}
 #ms-highlight .ms-open-header .ms-mexc-btn {
-  padding:5px 7px;font-size:10px;line-height:1.15;white-space:nowrap;
+  padding:4px 6px;font-size:10px;line-height:1.15;white-space:nowrap;
   background:#26374e;color:#e1eaf8;border:1px solid #4b63834d;border-radius:999px;
 }
 .atlas-studio #ms-highlight .ms-open-header .ms-mexc-btn {background:#e9eff7;color:#38536a;border-color:#d7e0eb;}
 #ms-highlight .ms-open-status-row {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center;
-  gap:6px; margin:0 0 7px; padding:7px 10px; min-width:0; box-sizing:border-box;
+  gap:5px; margin:0 0 6px; padding:5px 8px; min-width:0; box-sizing:border-box;
   background:rgba(245,250,255,.08);border:1px solid color-mix(in srgb,var(--trade-accent) 52%,transparent);
   border-radius:10px;
 }
@@ -2705,26 +2705,26 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
   background:linear-gradient(110deg,#b72b42,#c63850);border-color:#b72b42;
 }
 #ms-highlight .ms-open-pnl {
-  min-width:0; font-size:clamp(15px,2.4vw,22px); font-weight:750; line-height:1.2;
-  font-variant-numeric:tabular-nums; letter-spacing:-.02em; white-space:nowrap; background:none;
+  min-width:0; font-size:16px; font-weight:650; line-height:1.2;
+  font-variant-numeric:tabular-nums; letter-spacing:0; white-space:nowrap; background:none;
 }
 .atlas-studio #ms-highlight .ms-open-pnl {color:#40556c;}
 .atlas-studio #ms-highlight.ms-highlight-profit .ms-open-pnl,
 .atlas-studio #ms-highlight.ms-highlight-loss .ms-open-pnl {color:#fff;}
 #ms-highlight .ms-open-status-row > .p1-panel {
   justify-self:end; max-width:100%; min-width:0; box-sizing:border-box;
-  padding:4px 7px; margin:0; border-radius:7px; border-left-width:1px;
+  padding:3px 6px; margin:0; border-radius:7px; border-left-width:1px;
   text-align:right; overflow-wrap:normal; line-height:1.2;
 }
-#ms-highlight .ms-open-status-row > .p1-panel .p1-title {font-size:11px;line-height:1.2;font-weight:700;}
+#ms-highlight .ms-open-status-row > .p1-panel .p1-title {font-size:10.5px;line-height:1.2;font-weight:650;}
 /* Each level is its own rounded tile; no surrounding shared outline. */
 #ms-highlight .ms-open-levels {
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;
   margin:0 0 5px;min-width:0;box-sizing:border-box;font-variant-numeric:tabular-nums;
 }
 #ms-highlight .ms-open-level {
-  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;
-  min-width:0;box-sizing:border-box;border-radius:9px;padding:7px 8px;
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:3px;
+  min-width:0;box-sizing:border-box;border-radius:9px;padding:5px 7px;
   background:rgba(245,250,255,.065);border:1px solid rgba(235,245,255,.18);
 }
 .atlas-studio #ms-highlight .ms-open-level {
@@ -2735,26 +2735,39 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 }
 .atlas-studio #ms-highlight .ms-open-level-label {color:#52677d;}
 #ms-highlight .ms-open-level-price {
-  min-width:0;font-size:clamp(13px,2vw,17px);font-weight:750;white-space:nowrap;line-height:1.2;
+  min-width:0;font-size:15px;font-weight:700;white-space:nowrap;line-height:1.2;font-variant-numeric:tabular-nums;
 }
 #ms-highlight .ms-open-level-value {
-  min-width:0;font-size:clamp(10px,1.8vw,12px);line-height:1.32;overflow-wrap:normal;
+  min-width:0;font-size:11px;line-height:1.25;overflow-wrap:normal;
   text-align:left;
 }
-#ms-highlight .ms-open-level-value > strong {font-weight:750;white-space:nowrap;}
+#ms-highlight .ms-open-level-value > strong {font-weight:700;white-space:nowrap;}
 #ms-highlight .ms-open-level-value > span {display:inline;white-space:normal;}
 #ms-highlight .ms-open-level-value .ms-open-initial {font-weight:550;}
-#ms-highlight .ms-open-rr-gross {color:#aabbd1;}
+#ms-highlight .ms-open-rr-gross {color:#aabbd1;white-space:nowrap;}
 .atlas-studio #ms-highlight .ms-open-rr-gross {color:#52677d;}
-#ms-highlight .ms-open-levels + .ms-portfolio {margin:4px 0 0;}
+/* Keep the native TP net and both ratios; presentation alone separates tiers.
+   The existing decorative separator between net and R:R is not needed. */
+#ms-highlight .ms-open-level:nth-child(3) .ms-open-level-value {
+  display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px;row-gap:1px;
+}
+#ms-highlight .ms-open-level:nth-child(3) .ms-open-level-value > strong:first-child {flex:0 0 100%;}
+#ms-highlight .ms-open-level:nth-child(3) .ms-open-level-value > span:nth-child(2) {display:none;}
+#ms-highlight .ms-open-level:nth-child(3) .ms-open-level-value > .ms-open-rr-gross {
+  white-space:nowrap;flex-shrink:0;
+}
+#ms-highlight .ms-open-levels + .ms-portfolio {margin:4px 0 0;font-size:11px;line-height:1.25;}
 #ms-highlight .ms-open-asset-ticker {display:none;}
 @media(max-width:420px){
-  #ms-highlight .ms-open-header {gap:3px 4px;padding:6px;}
+  #ms-highlight .ms-open-header {gap:3px 4px;padding:5px 6px;}
+  #ms-highlight .ms-open-header .ms-open-asset {font-size:15px;}
+  #ms-highlight .ms-open-header .ms-open-price {font-size:14px;}
   #ms-highlight .ms-open-header .atlas-direction-badge {padding:3px 4px;font-size:10px;}
   #ms-highlight .ms-open-header .ms-mexc-btn {padding:3px 4px;font-size:9px;}
-  #ms-highlight .ms-open-status-row {padding:5px 6px;}
+  #ms-highlight .ms-open-status-row {padding:4px 6px;}
+  #ms-highlight .ms-open-pnl {font-size:15px;}
   #ms-highlight .ms-open-levels {gap:4px;}
-  #ms-highlight .ms-open-level {padding:6px 5px;gap:3px;}
+  #ms-highlight .ms-open-level {padding:5px 5px;gap:2px;}
   #ms-highlight .ms-open-level-label {font-size:9px;}
 }
 /* Very narrow phones keep three visually distinct, full-width tiles;
@@ -2766,7 +2779,7 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
   #ms-highlight .ms-open-header .atlas-direction-badge {grid-area:side;justify-self:start;}
   #ms-highlight .ms-open-header .ms-mexc-btn {grid-area:mexc;}
   #ms-highlight .ms-open-levels {grid-template-columns:minmax(0,1fr);}
-  #ms-highlight .ms-open-level {grid-template-columns:minmax(0,1fr) max-content;padding:6px 8px;gap:3px 7px;}
+  #ms-highlight .ms-open-level {grid-template-columns:minmax(0,1fr) max-content;padding:5px 7px;gap:2px 7px;}
   #ms-highlight .ms-open-level .ms-open-level-value {grid-column:1/-1;}
   #ms-highlight .ms-open-level-price {text-align:right;}
   #ms-highlight .ms-open-asset-name {display:none;}
