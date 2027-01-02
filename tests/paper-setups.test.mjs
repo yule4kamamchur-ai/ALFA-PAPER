@@ -331,5 +331,5 @@ test('actual entry advances for UI-only edit and unchanged projector imports ret
     ['../worker/atlas-data.js','../paper-setups.js'],
     ['../app.js','./pages-reader.js']
   ];
-  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v='+(dependency.endsWith('multi_scanner.js')?'20270102-compact-position-1':dependency.endsWith('paper-setups.js')?'20261230-entry-context-1':'20270102-capital-adjustment-1')),file+' → '+dependency);
+  for(const [file,dependency] of paths)assert.ok(readFileSync(new URL(file,import.meta.url),'utf8').includes(dependency+'?v='+(dependency.endsWith('multi_scanner.js')?'20270103-open-card-layout-1':dependency.endsWith('paper-setups.js')?'20261230-entry-context-1':'20270102-capital-adjustment-1')),file+' → '+dependency);
 });

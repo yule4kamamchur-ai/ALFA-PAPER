@@ -24,36 +24,59 @@ function client(){
   return {render:context.render,highlight:context.highlight,research:context.research,rows,card,detail};
 }
 
-test('open position: three full-width level rows preserve native PAPER amounts without old squares or calculator',()=>{
-  const ui=client(),item={symbol:'APT_USDT',label:'APT',short:'APT',side:1,status:'IN_TRADE',phase:'OPEN',price:.346,entry:.3452,stop:.3383,initial_stop:.3383,tp:.3598,tick:.0001,rr:2.12,
-    grandfathered_5_7:true,quote_valid:true,order_type:'LIMIT',sizing:{position_usdt:339.09,contracts:9823,v168_leverage:4,v168_margin_usd:84.77,v168_reserved_margin_usd:85.49,portfolio_reserved_risk_usd:7.5,v168_net_tp_usd:13.6,v168_planned_loss_cost_usd:.5,v168_planned_tp_cost_usd:.7,v168_net_rr_usd:1.813333333}};
+test('OPEN card: compact header, shared live status, native three-column levels and unchanged pending/READY amounts',()=>{
+  const ui=client(),item={symbol:'ETH_USDT',label:'Ethereum (ETH)',short:'ETH',side:-1,status:'IN_TRADE',phase:'OPEN',price:1499.83,entry:1509.49,stop:1533.23,initial_stop:1533.23,tp:1462.17,tick:.01,rr:1.99,
+    pnl_usd:1.35,grandfathered_5_7:true,quote_valid:true,order_type:'LIMIT',v171_runner:true,profit_lock_trigger_price:1485.75,profit_lock_trigger_r:1,profit_lock_peak_r:.41,sizing:{position_usdt:362.2776,contracts:24,v168_leverage:3,v168_margin_usd:120.7592,portfolio_reserved_risk_usd:6.6687446,v168_net_tp_usd:10.399929,v168_planned_loss_cost_usd:.971144,v168_net_rr_usd:1.5595}};
   const data={updated_ts:now,health:{status:'OK'},main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1'},portfolio:{risk_usd:15},cm_slot:{active:item}};
   ui.highlight(item,data);
   const markup=ui.card.innerHTML;
-  assert.match(markup,/class="p1-panel"/);
-  const lines=markup.match(/<div class="ms-hl-levels">([\s\S]+?)<\/div>\s*$/)?.[1]??markup;
-  assert.equal([...lines.matchAll(/class="ms-lvl"/g)].length,3);
-  assert.match(lines,/ВХІД<\/small><strong>0\.3452<\/strong>.*Плече PAPER <strong>4×<\/strong> · Маржа <strong>84\.77 USDT<\/strong>/);
-  assert.match(lines,/СТОП-ЛОСС<\/small><strong class="ms-dn">0\.3383<\/strong>.*План\. збиток з витратами: <strong class="ms-dn">−7\.50 USDT<\/strong>.*Планові витрати: 0\.50 USDT/);
-  assert.match(lines,/ТЕЙК-ПРОФІТ<\/small><strong class="ms-up">0\.3598<\/strong>.*Поч\. план\. чистий TP: <strong class="ms-up">\+13\.60 USDT<\/strong>.*R:R чистий <strong>1\.81<\/strong> · валовий 2\.12/);
-  assert.doesNotMatch(markup,/НОМІНАЛ PAPER|Контракти:|ms-manual-calc|ms-sizing-bar|ms-lvl ms-rr|BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Поч\. маржа \+ резерв витрат|Вільна маржа до входу/);
+  assert.match(markup,/class="ms-open-header">[\s\S]*Ethereum<\/h3>[\s\S]*1499\.83 USDT[\s\S]*↘ SHORT[\s\S]*MEXC ↗/);
+  assert.match(markup,/class="ms-open-status-row">[\s\S]*data-pnl-view="open-card"[\s\S]*P&amp;L \+1\.35 USDT[\s\S]*class="p1-panel"/);
+  assert.equal([...markup.matchAll(/class="ms-open-level"/g)].length,3);
+  assert.match(markup,/ВХІД<\/small><strong class="ms-open-level-price">1509\.49<\/strong>.*<strong>3×<\/strong> <span>· Маржа 120\.76 USDT/);
+  assert.match(markup,/СТОП-ЛОСС<\/small><strong class="ms-open-level-price ms-dn">1533\.23<\/strong>.*<strong class="ms-dn">−6\.67 USDT<\/strong> <span>· витрати 0\.97/);
+  assert.match(markup,/Перший орієнтир Runner, не обов’язково фіксований вихід/);
+  assert.match(markup,/ТЕЙК-ПРОФІТ<\/small><strong class="ms-open-level-price ms-up">1462\.17<\/strong>.*<strong class="ms-up">\+10\.40 USDT<\/strong> <span>· R:R 1\.56 \(вал\. 1\.99\)/);
+  assert.ok(markup.indexOf('Profit Lock:')>markup.indexOf('ms-open-levels'));
+  assert.doesNotMatch(markup,/ПОТОЧНИЙ РЕЗУЛЬТАТ|В УГОДІ ·|НОМІНАЛ PAPER|Контракти:|ms-manual-calc|ms-sizing-bar|ms-lvl ms-rr|BTC на вході:|BTC при постановці:|Позиція попереднього розміру/);
   assert.doesNotMatch(source,/manual-position-calculator\.js|renderManualCalculator/);
-  assert.match(css,/#ms-highlight \.ms-hl-levels \{ display:block;/);
+  assert.match(css,/#ms-highlight \.ms-open-level \{[\s\S]*display:grid;/);
   ui.highlight({...item,phase:'PENDING_LIMIT'},data);
-  assert.doesNotMatch(ui.card.innerHTML,/BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Позиція попередньої політики/);
+  assert.doesNotMatch(ui.card.innerHTML,/ms-open-header|ms-open-levels|BTC на вході:|BTC при постановці:|Позиція попереднього розміру|Позиція попередньої політики/);
+  assert.match(ui.card.innerHTML,/class="ms-hl-levels"/);
+  assert.match(ui.card.innerHTML,/План\. збиток з витратами: <strong class="ms-dn">−6\.67 USDT/);
+  ui.highlight({...item,status:'READY',phase:'READY',valid:true,analysis_fresh:true},data);
+  assert.match(ui.card.innerHTML,/class="ms-hl-levels"/);
+  assert.doesNotMatch(ui.card.innerHTML,/ms-open-levels|ms-open-header/);
 });
 
-test('moved stop labels original risk, not current exit loss; missing persisted plan is unknown',()=>{
+test('OPEN moved stop labels initial plan, missing native values remain unknown',()=>{
   const ui=client(),base={symbol:'ORDI_USDT',label:'ORDI',side:-1,status:'IN_TRADE',phase:'OPEN',entry:2.03,stop:2.00,initial_stop:2.065,tp:1.943,price:1.97,tick:.001,be_armed:true,quote_valid:true,v171_runner:true,rr:2.49,sizing:{portfolio_reserved_risk_usd:6.00,v168_planned_loss_cost_usd:.50,v168_net_tp_usd:11.50,v168_net_rr_usd:1.916}};
   const data={updated_ts:now,health:{status:'OK'},cm_slot:{active:base}};
   ui.highlight(base,data);
-  assert.match(ui.card.innerHTML,/СТОП-ЛОСС \(ПЕРЕНЕСЕНО\).*2(?:\.0+)?<\/strong>.*Поч\. план\. збиток з витратами: <strong class="ms-dn">−6\.00 USDT/);
-  assert.match(ui.card.innerHTML,/ПЕРШИЙ ОРІЄНТИР.*Поч\. план\. чистий TP: <strong class="ms-up">\+11\.50 USDT/);
+  assert.match(ui.card.innerHTML,/title="Поточний стоп \(перенесено\)">СТОП-ЛОСС.*2(?:\.0+)?<\/strong>.*поч\. план <\/span><strong class="ms-dn">−6\.00 USDT/);
+  assert.match(ui.card.innerHTML,/ТЕЙК-ПРОФІТ.*<strong class="ms-up">\+11\.50 USDT/);
   ui.highlight({...base,sizing:{}},data);
-  assert.match(ui.card.innerHTML,/Поч\. план\. збиток з витратами: <strong class="ms-dn">—<\/strong>/);
-  assert.match(ui.card.innerHTML,/Планові витрати: —/);
-  assert.match(ui.card.innerHTML,/Поч\. план\. чистий TP: <strong class="ms-up">—<\/strong>/);
-  assert.match(ui.card.innerHTML,/R:R чистий <strong>—<\/strong> · валовий 2\.49/);
+  assert.match(ui.card.innerHTML,/поч\. план <\/span><strong class="ms-dn">—<\/strong>/);
+  assert.match(ui.card.innerHTML,/витрати —/);
+  assert.match(ui.card.innerHTML,/<strong class="ms-up">—<\/strong> <span>· R:R — \(вал\. 2\.49\)/);
+});
+
+test('live P&L patch keeps compact OPEN text while original signal row and tab stay distinct',()=>{
+  const item={symbol:'ETH_USDT',status:'IN_TRADE',phase:'OPEN',side:-1,entry:1509.49,price:1499.83};
+  const mock=(view,tab=false)=>({dataset:{pnlView:view},classList:{remove(){},add(){}},closest:()=>tab?{dataset:{}}:null,setAttribute(k,v){this[k]=v;}});
+  const compact=mock('open-card'),signal=mock(undefined),tab=mock(undefined,true);
+  const doc={querySelector:()=>null,querySelectorAll:()=>[compact,signal,tab],getElementById:()=>null};
+  const ctx={window:{},document:doc,MAX_PAIRS,isPaperSymbol};
+  vm.runInNewContext(source.replace(/^import .*$/gm,'').split("  if (document.readyState === 'loading')")[0]+
+    `globalThis.patch=(item,data)=>{latestData=data;livePrices[item.symbol]=1499;livePriceTs[item.symbol]=Date.now();patchPositionPnl(item)};})();`,ctx);
+  const live={...item,pnl_usd:.50,current_price:1499.83,sizing:{position_usdt:362.2776}};
+  ctx.patch(item,{updated_ts:now,health:{status:'OK'},cm_slot:{active:live}});
+  assert.match(compact.textContent,/^P&L \+/);
+  assert.doesNotMatch(compact.textContent,/В УГОДІ|≈/);
+  assert.match(compact['aria-label'],/модельна оцінка за WS/);
+  assert.match(signal.textContent,/^В УГОДІ · ≈ /);
+  assert.match(tab.textContent,/^≈ /);
 });
 
 test('four signal cells; neutral and absent strength are empty, real rank and independent labels survive',()=>{
@@ -121,7 +144,7 @@ test('native READY and open positions keep actual levels and persisted economics
   const data={updated_ts:now,health:{status:'OK'},main_policy:{allocation_mode:'PRIMARY_ADAPTIVE_FUNDED_COLLATERAL_V1'},portfolio:{risk_usd:15}};
   for(const item of [base,{...base,status:'IN_TRADE',phase:'PENDING_LIMIT'},{...base,status:'IN_TRADE',phase:'OPEN'}]){
     ui.highlight(item,{...data,cm_slot:{active:item}});
-    assert.match(ui.card.innerHTML,/class="ms-hl-levels"/);
+    assert.match(ui.card.innerHTML,item.phase==='OPEN'?/class="ms-open-levels"/:/class="ms-hl-levels"/);
     assert.match(ui.card.innerHTML,/0\.7561/);
     assert.match(ui.card.innerHTML,/−6\.64 USDT/);
     assert.match(ui.card.innerHTML,/\+11\.23 USDT/);
