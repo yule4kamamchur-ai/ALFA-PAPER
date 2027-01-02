@@ -2661,3 +2661,76 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 .atlas-studio #ms-highlight .ms-hl-levels .ms-dn { color:#b52d3e; }
 .atlas-studio #ms-highlight .ms-hl-levels .ms-up { color:#08783f; }
 @media(max-width:360px){#ms-highlight .ms-level-details{flex-basis:100%;text-align:left;}}
+
+/* OPEN position only: header, live result/status, one level outline and existing Profit Lock. */
+#ms-highlight .ms-open-header {
+  display:grid; grid-template-columns:minmax(0,1fr) max-content max-content max-content;
+  align-items:center; gap:4px 8px; margin:0 0 6px; min-width:0;
+}
+#ms-highlight .ms-open-header .ms-open-asset {
+  margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-weight:700; font-size:clamp(12px,2.4vw,17px); line-height:1.2; color:inherit;
+}
+#ms-highlight .ms-open-header .ms-open-price {
+  white-space:nowrap; font-weight:700; font-size:clamp(11px,2vw,15px); font-variant-numeric:tabular-nums;
+  color:#ffad43;
+}
+.atlas-studio #ms-highlight .ms-open-header .ms-open-price {color:#a65313;}
+#ms-highlight .ms-open-header .atlas-direction-badge {padding:3px 6px;font-size:11px;white-space:nowrap;}
+#ms-highlight .ms-open-header .ms-mexc-btn {padding:4px 6px;font-size:10px;line-height:1.15;white-space:nowrap;background:#26374e;color:#e1eaf8;border:1px solid #4b63834d;}
+.atlas-studio #ms-highlight .ms-open-header .ms-mexc-btn {background:#e9eff7;color:#38536a;border-color:#d7e0eb;}
+#ms-highlight .ms-open-status-row {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:center;
+  gap:6px; margin:0 0 7px;
+}
+#ms-highlight .ms-open-pnl {
+  min-width:0; font-size:clamp(14px,2.4vw,22px); font-weight:750; line-height:1.2;
+  font-variant-numeric:tabular-nums; letter-spacing:-.02em; white-space:nowrap;
+}
+#ms-highlight .ms-open-status-row > .p1-panel {
+  justify-self:end; max-width:100%; min-width:0; box-sizing:border-box;
+  padding:4px 6px; margin:0; border-radius:6px; border-left-width:1px;
+  text-align:right; overflow-wrap:normal; line-height:1.2;
+}
+#ms-highlight .ms-open-status-row > .p1-panel .p1-title {font-size:11px;line-height:1.2;font-weight:700;}
+#ms-highlight .ms-open-levels {
+  border:1px solid rgba(148,163,184,.30); border-radius:9px; padding:0 8px;
+  margin:0 0 5px; min-width:0; box-sizing:border-box; font-variant-numeric:tabular-nums;
+}
+.atlas-studio #ms-highlight .ms-open-levels {border-color:#bfcddd;background:#ffffff80;}
+#ms-highlight .ms-open-level {
+  display:grid; grid-template-columns:minmax(64px,.8fr) minmax(58px,.75fr) minmax(0,1.6fr);
+  gap:5px 7px; align-items:center; padding:6px 0; min-width:0;
+  border-bottom:1px solid rgba(148,163,184,.23);
+}
+#ms-highlight .ms-open-level:last-child {border:0;}
+#ms-highlight .ms-open-level-label {min-width:0;color:#aabbd1;font-size:10px;font-weight:600;white-space:nowrap;}
+.atlas-studio #ms-highlight .ms-open-level-label {color:#52677d;}
+#ms-highlight .ms-open-level-price {min-width:0;font-size:clamp(10px,2vw,14px);font-weight:700;white-space:nowrap;}
+#ms-highlight .ms-open-level-value {
+  min-width:0; text-align:right; font-size:clamp(10px,1.8vw,13px); line-height:1.25; overflow-wrap:normal;
+}
+#ms-highlight .ms-open-level-value > strong {font-weight:750;white-space:nowrap;}
+#ms-highlight .ms-open-level-value > span {display:inline;white-space:normal;}
+#ms-highlight .ms-open-level-value .ms-open-initial {font-weight:550;}
+#ms-highlight .ms-open-levels + .ms-portfolio {margin:4px 0 0;}
+@media(max-width:420px){
+  #ms-highlight .ms-open-header {gap:3px 4px;}
+  #ms-highlight .ms-open-header .atlas-direction-badge {padding:3px 4px;font-size:10px;}
+  #ms-highlight .ms-open-header .ms-mexc-btn {padding:3px 4px;font-size:9px;}
+  #ms-highlight .ms-open-levels {padding:0 5px;}
+  #ms-highlight .ms-open-level {grid-template-columns:minmax(64px,.9fr) minmax(52px,.7fr) minmax(0,1.7fr);gap:3px 4px;}
+  #ms-highlight .ms-open-level-label {font-size:9px;}
+}
+
+.atlas-studio #ms-highlight .ms-open-pnl {background:none;color:#40556c;}
+.atlas-studio #ms-highlight .ms-open-pnl.ms-pnl-profit {color:#097647;}
+.atlas-studio #ms-highlight .ms-open-pnl.ms-pnl-loss {color:#a52b40;}
+
+#ms-highlight .ms-open-asset-ticker {display:none;}
+#ms-highlight .ms-open-rr-gross {color:#aabbd1;}
+.atlas-studio #ms-highlight .ms-open-rr-gross {color:#52677d;}
+@media(max-width:360px){
+  #ms-highlight .ms-open-asset-name {display:none;}
+  #ms-highlight .ms-open-asset-ticker {display:inline;}
+}
