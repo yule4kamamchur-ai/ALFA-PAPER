@@ -90,10 +90,11 @@ try{
     assert.equal(layout.tiles.length,3);assert.equal(layout.levelGroup.style.display,'grid');
     assert.equal(layout.levelGroup.style.borderWidth,0,'group should not be a shared outlined card');
     assert.ok(layout.levelGroup.style.gap>=4,'tiles need visible spacing');
-    for(const cells of [layout.headerCells,layout.statusCells]){
-      const mid=c=>c.y+c.h/2;
+    const mid=c=>c.y+c.h/2;
+    const headerLine=width<=360?[layout.headerCells[0],layout.headerCells[1],layout.headerCells[3]]:layout.headerCells;
+    for(const cells of [headerLine,layout.statusCells])
       assert.ok(cells.every(c=>Math.abs(mid(c)-mid(cells[0]))<3),'header or status left same row at '+width);
-    }
+    if(width<=360)assert.ok(layout.headerCells[2].y>=layout.headerCells[0].y+layout.headerCells[0].h,'tiny-phone direction badge occupies a separate line');
     for(const tile of layout.tiles){
       assert.equal(tile.style.display,'grid');assert.equal(tile.cells.length,3);
       assert.ok(tile.overflow<=1,'tile overflow '+width);

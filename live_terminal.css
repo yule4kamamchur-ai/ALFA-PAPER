@@ -2760,6 +2760,11 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 /* Very narrow phones keep three visually distinct, full-width tiles;
    label and price share a line with the economics underneath. */
 @media(max-width:360px){
+  #ms-highlight .ms-open-header {grid-template-columns:minmax(0,1fr) max-content max-content;grid-template-areas:'name price mexc' 'side side side';}
+  #ms-highlight .ms-open-header .ms-open-asset {grid-area:name;}
+  #ms-highlight .ms-open-header .ms-open-price {grid-area:price;}
+  #ms-highlight .ms-open-header .atlas-direction-badge {grid-area:side;justify-self:start;}
+  #ms-highlight .ms-open-header .ms-mexc-btn {grid-area:mexc;}
   #ms-highlight .ms-open-levels {grid-template-columns:minmax(0,1fr);}
   #ms-highlight .ms-open-level {grid-template-columns:minmax(0,1fr) max-content;padding:6px 8px;gap:3px 7px;}
   #ms-highlight .ms-open-level .ms-open-level-value {grid-column:1/-1;}
