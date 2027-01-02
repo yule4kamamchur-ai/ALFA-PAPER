@@ -2640,3 +2640,21 @@ body.atlas-chart-scroll-lock { overflow:hidden!important; }
 .atlas-studio .ms-sample-group span {font-size:11px;font-variant-numeric:tabular-nums;line-height:1.45;overflow-wrap:anywhere;}
 .atlas-studio .ms-sample-group em {font-style:normal;font-weight:600;}
 @media(max-width:700px){.atlas-studio #ms-paper-sample-groups {grid-template-columns:minmax(0,1fr);}}
+
+/* Independent local manual-position estimate; never shares PAPER sizing controls. */
+.ms-manual-calc{margin:8px 0;padding:10px 12px;background:#151d2c;border:1px solid #30425a;border-radius:10px;color:#e9f0fa;min-width:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ms-manual-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:5px;font-size:.9rem;margin-bottom:7px}
+.ms-manual-heading small,.ms-manual-source,.ms-manual-note{color:#a7b9d1;font-size:.72rem}
+.ms-manual-inputs,.ms-manual-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ms-manual-inputs label,.ms-manual-results span{font-size:.72rem;color:#b7c7dd;min-width:0}
+.ms-manual-inputs input{display:block;width:100%;min-width:0;box-sizing:border-box;padding:6px 8px;margin-top:3px;border:1px solid #526784;border-radius:6px;background:#0d1623;color:#f3f7fc;font:inherit;font-size:16px}
+.ms-manual-inputs input:focus-visible{outline:2px solid #61b6e9;outline-offset:1px}
+.ms-manual-source{margin:7px 0}
+.ms-manual-results{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+.ms-manual-results span{display:grid;align-content:start;gap:3px;padding:5px;background:#0e1726;border-radius:5px}
+.ms-manual-results strong{font-size:.85rem;white-space:normal;color:#eef5ff}
+.ms-manual-results .ms-up{color:#57de91}.ms-manual-results .ms-dn{color:#ff7777}
+.ms-manual-warning{color:#ffcd85;font-size:.75rem;margin:7px 0 0}
+.ms-manual-note{margin:7px 0 0;line-height:1.35}
+@media(max-width:680px){.ms-manual-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:360px){.ms-manual-calc{padding:8px}.ms-manual-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
