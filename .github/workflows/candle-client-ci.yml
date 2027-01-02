@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - name: Run the dashboard tests offline
         run: node --test tests/*.test.mjs
-  browser-calculator:
+  browser-position-card:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -38,4 +38,4 @@ jobs:
       - name: Test the dashboard entry point with mocked public data
         run: |
           npm install --ignore-scripts --no-save --no-package-lock playwright-core@1.55.0
-          CHROME=$(command -v google-chrome) node tests/manual-calculator-browser.mjs
+          CHROME=$(command -v google-chrome) node tests/compact-position-card-browser.mjs
