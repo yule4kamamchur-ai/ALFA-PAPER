@@ -5,6 +5,8 @@ on:
       - '.github/workflows/candle-client-ci.yml'
       - 'index.html'
       - 'multi_scanner.js'
+      - 'manual-position-calculator.js'
+      - 'live_terminal.css'
       - 'paper-setups.js'
       - 'btc-admission.js'
       - 'paper-entry-context.js'
@@ -26,3 +28,14 @@ jobs:
           persist-credentials: false
       - name: Run the dashboard tests offline
         run: node --test tests/*.test.mjs
+  browser-calculator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - name: Test the dashboard entry point with mocked public data
+        run: |
+          npm install --ignore-scripts --no-save --no-package-lock playwright-core@1.55.0
+          CHROME=$(command -v google-chrome) node tests/manual-calculator-browser.mjs

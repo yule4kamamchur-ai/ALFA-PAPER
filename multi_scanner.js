@@ -1,3 +1,4 @@
+import { manualPlan, captureManualCalculatorFocus, renderManualCalculator } from './manual-position-calculator.js?v=20270102-manual-calc-1';
 import { paperSetupsView, paperEconomicsLabel } from './paper-setups.js?v=20261230-entry-context-1';
 import { evaluationRows, evaluationNotices, evaluationLabel, evaluationRrLabel } from './evaluation-epoch.js?v=20270102-capital-adjustment-1';
 import { advisoryCard, renderAdvisory } from './p1-advisory.js?v=20261228-live-risk-2';
@@ -1089,12 +1090,14 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
   function renderHighlight(item, decision = decisionView(item, isSnapshotStale(latestData))) {
     const card = $('ms-highlight');
     if (!card) return;
+    if(typeof captureManualCalculatorFocus==='function')captureManualCalculatorFocus();
     card.classList?.remove('ms-highlight-open','ms-highlight-long','ms-highlight-short','ms-highlight-profit','ms-highlight-loss','ms-highlight-neutral');
     const openClass=openPositionClass(item);
     const pnl=openClass?positionPnl(item):null;
     if(openClass)card.classList?.add('ms-highlight-open','ms-highlight-'+pnl.tone);
     if (!item) {
       card.innerHTML = '<div class="ms-empty">Очікуємо перший цикл ALFA…</div>';
+      if(typeof renderManualCalculator==='function')renderManualCalculator(null,null);
       return;
     }
     const price = (quoteFresh(livePriceTs[item.symbol]) ? posNum(livePrices[item.symbol]) : null) ?? item.price;
@@ -1152,7 +1155,7 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div class="ms-lvl"><small>СТОП-ЛОСС${Number(item.v168_locked_profit_usd)>0 ? ' (ПРИБУТОК)' : item.be_armed ? ' (ПЕРЕНЕСЕНО)' : item.stale_tightened ? ' (ТАЙМ-СТОП)' : ''}</small><strong class="${item.be_armed ? 'ms-up' : 'ms-dn'}">${fmtPrice(item.stop, item.tick)}</strong></div>
         <div class="ms-lvl"><small>${item.v171_runner ? (item.v1713_runner_state?.initial_target_reached ? 'ПЕРШИЙ ОРІЄНТИР ✓' : 'ПЕРШИЙ ОРІЄНТИР') : tp1Txt ? 'TP2 · ' + tp1Txt : 'ТЕЙК-ПРОФІТ'}</small><strong class="ms-up">${fmtPrice(item.tp, item.tick)}</strong></div>
         <div class="ms-lvl ms-rr"><small>R:R ЧИСТИЙ</small><strong>${sz?.netRR??'—'}</strong><small>Геометричний (до витрат): ${sz?.grossRR??'—'}</small></div>
-      </div>` : ''}
+      </div><div class="ms-manual-calc-anchor"></div>` : ''}
       ${sz ? `
       <div class="ms-sizing-bar">
         <div><small>НОМІНАЛ PAPER</small><strong>${sz.nominal}</strong><small>Контракти: ${sz.contracts}</small></div>
@@ -1161,6 +1164,9 @@ import { MEXC_PROTOBUF_WS, decodeMexcFrame, isCurrentCandle, validServerStamp } 
         <div><small>ПЛАНОВИЙ ЧИСТИЙ ПОТЕНЦІАЛ TP</small><strong class="ms-up">${sz.netTp}</strong></div>
       </div>` : ''}
     `;
+    if(typeof renderManualCalculator==='function'){const now=Date.now();
+      renderManualCalculator(card.querySelector('.ms-manual-calc-anchor'),
+        manualPlan(item,latestData,decision,isSnapshotStale(latestData),riskPositionFor(item,latestData,now),now));}
     if(openClass) {const now=Date.now();renderAdvisory(card.querySelector('.p1-panel'),item,latestData.updated_ts,now,false,livePositionRisk(item,latestData,now));}
   }
 
