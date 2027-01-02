@@ -12,6 +12,21 @@ const clock = x => Number.isSafeInteger(x) && x >= 1577836800000 && x < 41024448
 export function projectEvaluationEpoch(summary, asof) {
   if (!record(summary) || !Object.hasOwn(summary, 'evaluation_epoch')) return undefined;
   const e = summary.evaluation_epoch;
+  // An owner cash withdrawal is not a trading loss. Require the matching
+  // native receipt, not a residual inferred from an inconsistent balance.
+  const receipt=summary.alfa_owner_capital_adjustment_400;
+  const hasCash=record(e)&&Object.hasOwn(e,'capital_adjustment_usdt');
+  let cash=0;
+  if(hasCash||receipt!==undefined){
+    if(!hasCash||!record(receipt)||receipt.operation!=='OWNER_20270102_PAPER_BALANCE_400'||
+       receipt.epoch_id!==e.id||receipt.session_ts!==summary.financial_session?.started_ts||
+       !clock(receipt.applied_ts)||receipt.applied_ts<e.started_ts||receipt.applied_ts>asof||
+       !nonnegative(receipt.balance_before_usdt)||receipt.balance_after_usdt!==400||
+       receipt.balance_before_usdt<400||!number(e.capital_adjustment_usdt)||
+       !closeEnough(receipt.adjustment_usdt,400-receipt.balance_before_usdt,0.001)||
+       !closeEnough(e.capital_adjustment_usdt,receipt.adjustment_usdt,0.001))return null;
+    cash=e.capital_adjustment_usdt;
+  }
   if (!record(e) || e.version !== EVALUATION_EPOCH_VERSION || e.status !== 'OBSERVED' ||
     typeof e.id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(e.id) ||
     !clock(asof) || !clock(summary.started_ts) || !clock(e.started_ts) ||
@@ -25,13 +40,14 @@ export function projectEvaluationEpoch(summary, asof) {
     !(e.wr_pct === null || (nonnegative(e.wr_pct) && e.wr_pct <= 100)) ||
     !(e.pf === null || nonnegative(e.pf)) ||
     (e.trades === 0 && (e.wr_pct !== null || e.pf !== null || !closeEnough(e.realised_usdt,0,0.005))) ||
-    !closeEnough(e.balance_usdt-e.starting_balance_usdt,e.realised_usdt,0.02) ||
+    !closeEnough(e.balance_usdt-e.starting_balance_usdt-cash,e.realised_usdt,0.02) ||
     (e.wins===0 && e.pf!==null && e.pf!==0) ||
     (e.trades > 0 && (!number(e.wr_pct) || Math.abs(e.wr_pct - 100*e.wins/e.trades) > 0.011)) ||
     (e.losses === 0 && e.pf !== null)) return null;
   const out = Object.fromEntries(['version','status','id','started_ts','starting_balance_usdt','balance_usdt',
     'equity_usdt','realised_usdt','scan_mdd_usdt','trades','wins','losses','wr_pct','pf',
     'cycles','admissions'].map(k => [k, e[k]]));
+  if(hasCash)out.capital_adjustment_usdt=cash;
   const stats = r => {
     if (!record(r) || ![r.trades,r.wins,r.losses].every(count) ||
       r.wins+r.losses>r.trades || !number(r.net_usd) ||
@@ -133,6 +149,7 @@ export function evaluationLabel(epoch) {
   const ratio = (v,s='') => v===null?'—':v.toFixed(2)+s;
   return 'Оцінювальна сесія ALFA PAPER · початок: '+stamp+' Київ · старт: '+money(epoch.starting_balance_usdt)+
     ' · баланс: '+money(epoch.balance_usdt)+' · equity: '+money(epoch.equity_usdt)+
+    (number(epoch.capital_adjustment_usdt)?' · Коригування капіталу: '+money(epoch.capital_adjustment_usdt):'')+
     ' · P&L: '+money(epoch.realised_usdt)+' · закрито: '+epoch.trades+
     ' · WR: '+ratio(epoch.wr_pct,'%')+' · PF: '+ratio(epoch.pf)+
     ' · MDD за сканами: '+money(epoch.scan_mdd_usdt)+' · попередня історія збережена окремо від поточного відліку';

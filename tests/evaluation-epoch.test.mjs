@@ -179,3 +179,20 @@ test('floor bands reconcile BOT only, preserve older unsplit history, reject swa
     assert.match(evaluationRrLabel(view),/1\.70–<2: невідомо/);
   }
 });
+
+test('owner cash withdrawal remains separate from net profit, MDD and history',()=>{
+  const next=structuredClone(raw),r=next.main_summary,delta=400-cash;
+  r.balance_usdt=400;r.equity_usdt=400;
+  r.evaluation_epoch={...structuredClone(epoch),balance_usdt:400,equity_usdt:400,capital_adjustment_usdt:delta};
+  r.alfa_owner_capital_adjustment_400={operation:'OWNER_20270102_PAPER_BALANCE_400',session_ts:r.financial_session.started_ts,
+    epoch_id:epoch.id,applied_ts:asof,balance_before_usdt:cash,balance_after_usdt:400,adjustment_usdt:delta};
+  const projected=project(next),v=projected.main_summary.evaluation_epoch;
+  assert.equal(v.balance_usdt,400);assert.equal(v.realised_usdt,0);assert.equal(v.scan_mdd_usdt,0);
+  assert.equal(v.capital_adjustment_usdt,delta);assert.equal(projected.closed_history.length,1);
+  assert.match(evaluationLabel(v),/Коригування капіталу/);
+  for(const broken of [{...r.alfa_owner_capital_adjustment_400,adjustment_usdt:-99},
+    {...r.alfa_owner_capital_adjustment_400,epoch_id:'wrong'},null]){
+    r.alfa_owner_capital_adjustment_400=broken;
+    assert.equal(project(next).main_summary.evaluation_epoch,null);
+  }
+});
